@@ -1,8 +1,8 @@
 # Qquake — Project Handbook and Agent Instructions
 
-**Status:** M0 bootstrap complete locally; CI is pending its first runner
-execution. The project configures, builds, and tests; `qqk version` works. The
-daemon, bridge, GUI, and protocol messages are not implemented yet.
+**Status:** M0 bootstrap complete. The project configures, builds, and tests;
+`qqk version` works; CI is green. The daemon, bridge, GUI, and protocol
+messages are not implemented yet.
 **Product binary:** `qqk`
 **Canonical repository:** this directory (`Qquake/`), private GitHub repo `lainlives/Qquake`.
 **Upstream reference checkouts:** `../konsole/` and `../yakuake/` (read-only).
@@ -1149,8 +1149,8 @@ unblocks it.
 **Acceptance:** `cmake --preset debug` configures an empty-but-valid project;
 CI green; docs complete.
 
-**Status:** complete locally on 2026-12-02; the GitHub Actions workflow still
-needs its first real runner execution before M0 is fully closed.
+**Status:** met 2026-12-02. CI run `46824895020` passed all jobs (build/test,
+clang-format, documentation, REUSE).
 
 ### M1 — Headless daemon and raw protocol
 
@@ -1271,7 +1271,8 @@ truthful.
 - `LICENSES/GPL-3.0-only.txt`, `REUSE.toml`, and a passing `reuse lint`.
 - `tools/check_docs.py` for required files, relative links, and protocol
   version drift.
-- GitHub Actions CI for build/test, clang-format, docs, and REUSE checks.
+- GitHub Actions CI for build/test, clang-format, docs, and REUSE checks;
+  run `46824895020` passed all four jobs.
 - Updated README, AGENTS source-tree/status sections, and decision table.
 
 **In progress**
@@ -1292,9 +1293,8 @@ truthful.
 
 **Known risks**
 
-- The GitHub Actions workflow has not been exercised on a real runner yet;
-  the Fedora 44 container, Qt package set, and `actions/checkout` behavior must
-  be verified on the first push.
+- The CI container is pinned to Fedora 44. Revisit the image and Qt package
+  set when Fedora or Qt versions move.
 - Konsole's `konsoleprivate` is not a stable library; vendoring must be done
   carefully with license attribution and an upstream sync procedure.
 - Snapshot replay fidelity for unusual terminal modes is the hardest

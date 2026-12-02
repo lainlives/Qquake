@@ -10,8 +10,9 @@ terminal. The daemon keeps tabs, split panes, PTYs, and scrollback alive; local
 and remote clients attach to the same workspace. Remote access uses the system
 OpenSSH client, not a Qquake network listener.
 
-**Status: M0 bootstrap.** The only working command is `qqk version`. The daemon,
-bridge, GUI, and protocol messages are not implemented yet.
+**Status: M0 bootstrap complete.** The only working commands are `qqk version`
+and `qqk help`. The daemon, bridge, GUI, and protocol messages are not
+implemented yet.
 
 ## Build
 

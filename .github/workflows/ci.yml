@@ -23,7 +23,7 @@ jobs:
         run: dnf -y install git nodejs
 
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install build dependencies
         run: |
@@ -54,7 +54,7 @@ jobs:
         run: dnf -y install git nodejs
 
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install formatting tools
         run: dnf -y install clang-tools-extra findutils
@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check documentation
         run: python3 tools/check_docs.py
@@ -83,7 +83,7 @@ jobs:
         run: dnf -y install git nodejs
 
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install REUSE
         run: dnf -y install reuse
