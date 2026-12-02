@@ -1197,8 +1197,8 @@ PTY stream capped at 4 MiB; the canonical screen-model encoder remains M2 work.
 
 **Status:** core working. Canonical Konsole-core snapshots, client-side
 emulation, tabs, split panes, input, resize, scrollback, copy, and paste are
-working. Search, profiles, color schemes, and keyboard layouts remain. CI will
-be re-run after this slice.
+working. CI run `46869278260` passed build/test, format, docs, and REUSE.
+Search, profiles, color schemes, and keyboard layouts remain.
 
 ### M3 — Drop-down mode
 
@@ -1310,7 +1310,8 @@ truthful.
   `close_pane`, and `resize_split`.
 - M2 tests: nine CTest cases, adding split/tab daemon integration, offscreen
   split/tab window tests, and terminal-view selection/copy.
-- M2 CI: the previous slice passed run `46849994779`; this slice is pending.
+- M2 CI: runs `46849994779` and `46869278260` passed build/test, format, docs,
+  and REUSE.
 - M1 systemd: `data/systemd/qqk.service` installed as a user unit.
 - M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
   clarification for captured-output snapshots.
