@@ -6,11 +6,15 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include "ui/colorscheme.h"
 #include <QMainWindow>
 #include <QStringList>
 #include <Qt>
 
 class QLabel;
+class QMenu;
+class QLineEdit;
+class QToolBar;
 class QTabWidget;
 class QTimer;
 
@@ -48,6 +52,10 @@ private Q_SLOTS:
     void showConnectionError(const QString &message);
     void showAttached();
     void showDisconnected();
+    void rebuildProfileMenu(const QStringList &profiles);
+    void showSearch();
+    void searchNext();
+    void searchPrevious();
 
 private:
     void createActions();
@@ -58,6 +66,8 @@ private:
     QString currentTabId() const;
     QJsonObject currentLayout() const;
     void setActivePane(quint32 paneId);
+    void applyColorScheme(const QString &name);
+    void applyKeyboardLayout(const QString &name);
 
     Qqk::Client::Connection *m_connection;
     QTabWidget *m_tabs;
@@ -65,7 +75,13 @@ private:
     QStringList m_tabIds;
     QJsonObject m_workspace;
     QLabel *m_status;
+    QMenu *m_profileMenu = nullptr;
+    QToolBar *m_searchBar = nullptr;
+    QLineEdit *m_searchEdit = nullptr;
     QTimer *m_resizeTimer;
+    Qqk::Ui::ColorSchemeData m_colorScheme;
+    QString m_colorSchemeName;
+    QString m_keyboardLayoutName = QStringLiteral("default");
     quint32 m_activePane = 0;
     bool m_rebuilding = false;
 };

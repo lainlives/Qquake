@@ -35,3 +35,12 @@ set_tests_properties(ui_tabbed_window PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     TIMEOUT 30
 )
+
+add_executable(qqk_theme_test theme_test.cpp)
+target_link_libraries(qqk_theme_test PRIVATE
+    qqk_ui
+    qqk_warnings
+    Qt6::Test
+)
+add_test(NAME ui_theme COMMAND qqk_theme_test)
+set_tests_properties(ui_theme PROPERTIES LABELS "unit;ui")

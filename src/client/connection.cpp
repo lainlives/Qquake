@@ -96,11 +96,22 @@ void Connection::requestSize(const QSize &size)
     }
 }
 
-void Connection::requestNewTab()
+void Connection::requestNewTab(const QString &profile)
 {
     QJsonObject params;
     params.insert(QStringLiteral("activate"), true);
+    if (!profile.isEmpty()) {
+        params.insert(QStringLiteral("profile"), profile);
+    }
     sendRequest(QStringLiteral("new_tab"), params);
+}
+
+void Connection::requestListProfiles()
+{
+    m_profilesRequestId = m_nextRequestId++;
+    sendJson(QJsonObject {{QStringLiteral("id"), m_profilesRequestId},
+                          {QStringLiteral("op"), QStringLiteral("list_profiles")},
+                          {QStringLiteral("params"), QJsonObject()}});
 }
 
 void Connection::requestCloseTab(const QString &tabId)
@@ -239,6 +250,16 @@ void Connection::handleJson(const QByteArray &payload)
             requestAttach();
         } else if (id == m_attachRequestId) {
             m_connectionId = object.value(QStringLiteral("result")).toObject().value(QStringLiteral("connection_id")).toString();
+        } else if (id == m_profilesRequestId) {
+            QStringList names;
+            for (const QJsonValue &profileValue :
+                 object.value(QStringLiteral("result")).toObject().value(QStringLiteral("profiles")).toArray()) {
+                const QString name = profileValue.toObject().value(QStringLiteral("name")).toString();
+                if (!name.isEmpty()) {
+                    names.append(name);
+                }
+            }
+            Q_EMIT profilesAvailable(names);
         }
         return;
     }
@@ -267,6 +288,7 @@ void Connection::handleJson(const QByteArray &payload)
     } else if (event == QStringLiteral("ready")) {
         m_attached = true;
         Q_EMIT attached();
+        requestListProfiles();
     } else if (event == QStringLiteral("pane_resized")) {
         const quint32 paneId = static_cast<quint32>(data.value(QStringLiteral("pane")).toInt());
         const QJsonObject size = data.value(QStringLiteral("size")).toObject();

@@ -50,6 +50,9 @@ void TerminalViewTest::paintsAndEmitsInput()
     QApplication::clipboard()->clear();
     view.copySelection();
     QVERIFY(QApplication::clipboard()->text().contains(QStringLiteral("hello")));
+
+    QVERIFY(view.findNext(QStringLiteral("qquake")));
+    QVERIFY(view.selectedText().contains(QStringLiteral("qquake")));
 }
 
 QTEST_MAIN(TerminalViewTest)

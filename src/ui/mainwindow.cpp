@@ -4,6 +4,8 @@
 #include "ui/mainwindow.h"
 
 #include "client/connection.h"
+#include "ui/colorscheme.h"
+#include "ui/keyboardlayout.h"
 #include "ui/terminalview.h"
 
 #include <QAction>
@@ -12,9 +14,12 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QToolBar>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QShortcut>
+#include <QMenu>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTabBar>
@@ -35,6 +40,26 @@ MainWindow::MainWindow(Qqk::Client::Connection *connection, QWidget *parent)
     m_tabs->setDocumentMode(true);
     setCentralWidget(m_tabs);
     statusBar()->addWidget(m_status);
+
+    m_searchBar = addToolBar(QStringLiteral("Search"));
+    m_searchBar->setVisible(false);
+    m_searchEdit = new QLineEdit(m_searchBar);
+    m_searchEdit->setPlaceholderText(QStringLiteral("Find in terminal"));
+    m_searchEdit->setClearButtonEnabled(true);
+    m_searchBar->addWidget(m_searchEdit);
+    QAction *nextAction = m_searchBar->addAction(QStringLiteral("Next"));
+    QAction *previousAction = m_searchBar->addAction(QStringLiteral("Previous"));
+    connect(nextAction, &QAction::triggered, this, &MainWindow::searchNext);
+    connect(previousAction, &QAction::triggered, this, &MainWindow::searchPrevious);
+    connect(m_searchEdit, &QLineEdit::returnPressed, this, [this] {
+        if (QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)) {
+            searchPrevious();
+        } else {
+            searchNext();
+        }
+    });
+    auto *escapeShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), m_searchBar);
+    connect(escapeShortcut, &QShortcut::activated, this, [this] { m_searchBar->setVisible(false); });
 
     m_resizeTimer->setSingleShot(true);
     m_resizeTimer->setInterval(20);
@@ -70,6 +95,7 @@ MainWindow::MainWindow(Qqk::Client::Connection *connection, QWidget *parent)
     connect(m_connection, &Qqk::Client::Connection::errorOccurred, this, [this](const QString &message) {
         statusBar()->showMessage(message, 5000);
     });
+    connect(m_connection, &Qqk::Client::Connection::profilesAvailable, this, &MainWindow::rebuildProfileMenu);
 
     createActions();
     resize(920, 620);
@@ -108,6 +134,10 @@ void MainWindow::createActions()
     quitAction->setShortcut(QKeySequence::Quit);
     connect(quitAction, &QAction::triggered, qApp, &QApplication::quit);
 
+    auto *findAction = new QAction(QStringLiteral("&Find"), this);
+    findAction->setShortcut(QKeySequence::Find);
+    connect(findAction, &QAction::triggered, this, &MainWindow::showSearch);
+
     auto *copyAction = new QAction(QStringLiteral("&Copy"), this);
     copyAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+C")));
     connect(copyAction, &QAction::triggered, this, [this] {
@@ -127,6 +157,8 @@ void MainWindow::createActions()
 
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
     fileMenu->addAction(newTabAction);
+    m_profileMenu = fileMenu->addMenu(QStringLiteral("New Tab with Profile"));
+    m_profileMenu->setEnabled(false);
     fileMenu->addAction(closeTabAction);
 
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
@@ -134,7 +166,32 @@ void MainWindow::createActions()
     viewMenu->addAction(splitDownAction);
     viewMenu->addAction(closePaneAction);
 
+    QMenu *schemeMenu = viewMenu->addMenu(QStringLiteral("Color Scheme"));
+    QStringList colorNames = ColorSchemeStore::instance().names();
+    if (!colorNames.contains(m_colorSchemeName)) {
+        colorNames.prepend(m_colorSchemeName);
+    }
+    for (const QString &name : std::as_const(colorNames)) {
+        QAction *action = schemeMenu->addAction(name);
+        action->setCheckable(true);
+        action->setChecked(name == m_colorSchemeName);
+        connect(action, &QAction::triggered, this, [this, name] { applyColorScheme(name); });
+    }
+
+    QMenu *keyboardMenu = viewMenu->addMenu(QStringLiteral("Keyboard Layout"));
+    QStringList keyboardNames = KeyboardLayoutStore::instance().names();
+    if (!keyboardNames.contains(m_keyboardLayoutName)) {
+        keyboardNames.prepend(m_keyboardLayoutName);
+    }
+    for (const QString &name : std::as_const(keyboardNames)) {
+        QAction *action = keyboardMenu->addAction(name);
+        action->setCheckable(true);
+        action->setChecked(name == m_keyboardLayoutName);
+        connect(action, &QAction::triggered, this, [this, name] { applyKeyboardLayout(name); });
+    }
+
     QMenu *editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
+    editMenu->addAction(findAction);
     editMenu->addAction(copyAction);
     editMenu->addAction(pasteAction);
 
@@ -210,6 +267,8 @@ QWidget *MainWindow::buildLayout(const QJsonObject &node, QHash<quint32, Termina
 
     const quint32 paneId = static_cast<quint32>(node.value(QStringLiteral("pane")).toInt());
     auto *view = new TerminalView();
+    view->setColorScheme(m_colorScheme);
+    view->setKeyboardLayout(m_keyboardLayoutName);
     if (Qqk::Core::TerminalModel *paneModel = m_connection->model(paneId)) {
         view->setModel(paneModel);
     }
@@ -343,6 +402,29 @@ void MainWindow::closeActivePane()
     }
 }
 
+void MainWindow::applyColorScheme(const QString &name)
+{
+    ColorSchemeData scheme;
+    if (!ColorSchemeStore::instance().scheme(name, &scheme)) {
+        return;
+    }
+    m_colorScheme = scheme;
+    m_colorSchemeName = name;
+    for (TerminalView *view : std::as_const(m_views)) {
+        view->setColorScheme(scheme);
+    }
+}
+
+void MainWindow::applyKeyboardLayout(const QString &name)
+{
+    if (KeyboardLayoutStore::instance().translator(name)) {
+        m_keyboardLayoutName = name;
+        for (TerminalView *view : std::as_const(m_views)) {
+            view->setKeyboardLayout(name);
+        }
+    }
+}
+
 void MainWindow::scheduleResize()
 {
     if (!m_resizeTimer->isActive()) {
@@ -366,6 +448,44 @@ QString MainWindow::tabTitle(const QJsonObject &tab) const
     }
     const QString autoTitle = tab.value(QStringLiteral("title_auto")).toString();
     return autoTitle.isEmpty() ? QStringLiteral("shell") : autoTitle;
+}
+
+void MainWindow::showSearch()
+{
+    m_searchBar->setVisible(true);
+    m_searchEdit->setFocus();
+    m_searchEdit->selectAll();
+}
+
+void MainWindow::searchNext()
+{
+    if (auto *view = m_views.value(m_activePane, nullptr)) {
+        if (!view->findNext(m_searchEdit->text(), false)) {
+            QApplication::beep();
+        }
+    }
+}
+
+void MainWindow::searchPrevious()
+{
+    if (auto *view = m_views.value(m_activePane, nullptr)) {
+        if (!view->findNext(m_searchEdit->text(), true)) {
+            QApplication::beep();
+        }
+    }
+}
+
+void MainWindow::rebuildProfileMenu(const QStringList &profiles)
+{
+    if (!m_profileMenu) {
+        return;
+    }
+    m_profileMenu->clear();
+    for (const QString &profile : profiles) {
+        QAction *action = m_profileMenu->addAction(profile);
+        connect(action, &QAction::triggered, this, [this, profile] { m_connection->requestNewTab(profile); });
+    }
+    m_profileMenu->setEnabled(!profiles.isEmpty());
 }
 
 void MainWindow::updateWindowTitle()

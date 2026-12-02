@@ -8,6 +8,13 @@
 #include <QSize>
 #include <QWidget>
 
+#include "ui/colorscheme.h"
+
+namespace Konsole
+{
+class KeyboardTranslator;
+}
+
 namespace Qqk::Core
 {
 class TerminalModel;
@@ -29,12 +36,15 @@ public:
     ~TerminalView() override;
 
     void setModel(Qqk::Core::TerminalModel *model);
+    void setColorScheme(const Qqk::Ui::ColorSchemeData &scheme);
+    void setKeyboardLayout(const QString &name);
     Qqk::Core::TerminalModel *model() const;
 
     QSize sizeHint() const override;
     QSize gridSize() const;
     QString selectedText() const;
     void copySelection();
+    bool findNext(const QString &text, bool backwards = false);
 
 Q_SIGNALS:
     void inputReceived(const QByteArray &data);
@@ -59,6 +69,8 @@ private:
 
     Qqk::Core::TerminalModel *m_model = nullptr;
     QFont m_font;
+    Qqk::Ui::ColorSchemeData m_colorScheme;
+    const Konsole::KeyboardTranslator *m_keyTranslator = nullptr;
     qreal m_cellWidth = 1;
     qreal m_cellHeight = 1;
     int m_columns = 80;

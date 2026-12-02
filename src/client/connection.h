@@ -14,6 +14,7 @@
 #include <QSet>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 #include <Qt>
 
 namespace Qqk::Core
@@ -48,7 +49,8 @@ public:
     void sendResize(const QSize &size);
     void requestSize(const QSize &size);
 
-    void requestNewTab();
+    void requestNewTab(const QString &profile = {});
+    void requestListProfiles();
     void requestCloseTab(const QString &tabId);
     void requestRenameTab(const QString &tabId, const QString &title);
     void requestMoveTab(const QString &tabId, int index);
@@ -64,6 +66,7 @@ Q_SIGNALS:
     void connectionFailed(const QString &message);
     void workspaceChanged(const QJsonObject &workspace, const QJsonArray &panes);
     void activeChanged(const QString &tabId, quint32 paneId);
+    void profilesAvailable(const QStringList &profiles);
     void paneResized(quint32 paneId, const QSize &size);
     void errorOccurred(const QString &message);
 
@@ -98,6 +101,7 @@ private:
     qint64 m_nextRequestId = 1;
     qint64 m_helloRequestId = 0;
     qint64 m_attachRequestId = 0;
+    qint64 m_profilesRequestId = 0;
     QSize m_size {80, 24};
     bool m_helloDone = false;
     bool m_attachRequested = false;

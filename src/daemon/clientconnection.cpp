@@ -3,6 +3,7 @@
 
 #include "daemon/clientconnection.h"
 
+#include "core/profiles.h"
 #include "core/sessionprofile.h"
 #include "core/workspace.h"
 #include "daemon/logging.h"
@@ -367,22 +368,35 @@ void ClientConnection::handleRequest(qint64 id, const QString &operation, const 
     }
 
     if (operation == QStringLiteral("list_profiles")) {
-        const Qqk::Core::SessionProfile profile = Qqk::Core::defaultSessionProfile();
-        QJsonObject profileObject;
-        profileObject.insert(QStringLiteral("name"), profile.name);
-        profileObject.insert(QStringLiteral("program"), profile.program);
-        profileObject.insert(QStringLiteral("args"), QJsonArray::fromStringList(profile.arguments));
-        profileObject.insert(QStringLiteral("cwd"), profile.workingDirectory);
-        profileObject.insert(QStringLiteral("term"), QStringLiteral("xterm-256color"));
+        QJsonArray profiles;
+        for (const QString &name : Qqk::Core::profileNames()) {
+            Qqk::Core::SessionProfile profile;
+            if (!Qqk::Core::loadProfile(name, &profile)) {
+                continue;
+            }
+            QJsonObject profileObject;
+            profileObject.insert(QStringLiteral("name"), name);
+            profileObject.insert(QStringLiteral("program"), profile.program);
+            profileObject.insert(QStringLiteral("args"), QJsonArray::fromStringList(profile.arguments));
+            profileObject.insert(QStringLiteral("cwd"), profile.workingDirectory);
+            profileObject.insert(QStringLiteral("term"), QStringLiteral("xterm-256color"));
+            profiles.append(profileObject);
+        }
 
         QJsonObject result;
-        result.insert(QStringLiteral("profiles"), QJsonArray {profileObject});
+        result.insert(QStringLiteral("profiles"), profiles);
         sendResponse(id, result);
         return;
     }
 
     if (operation == QStringLiteral("new_tab")) {
-        Qqk::Core::SessionProfile profile = Qqk::Core::defaultSessionProfile();
+        const QString profileName = params.value(QStringLiteral("profile")).toString();
+        Qqk::Core::SessionProfile profile;
+        QString profileError;
+        if (!Qqk::Core::loadProfile(profileName, &profile, &profileError)) {
+            sendError(id, QStringLiteral("unknown_profile"), profileError, false);
+            return;
+        }
         const QString cwd = params.value(QStringLiteral("cwd")).toString();
         if (!cwd.isEmpty()) {
             profile.workingDirectory = cwd;

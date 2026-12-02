@@ -81,6 +81,12 @@ imported from Konsole's file-backed history implementation.
   `ScreenWindow`; it feeds PTY output and produces snapshots.
 - `src/ui/terminalview.*` paints `ScreenWindow::getImage()` cells with QPainter;
   Qquake does not vendor Konsole's `TerminalDisplay` implementation yet.
+- `src/ui/colorscheme.*` parses Konsole `.colorscheme` files; the bundled
+  `QquakeDark` scheme is Qquake-authored.
+- `src/ui/keyboardlayout.*` and `data/keyboard-layouts/default.keytab` load
+  Konsole-compatible keytabs for client-side input encoding.
+- `src/core/profiles.*` reads Konsole-compatible `.profile` files for
+  server-side program/cwd/environment selection.
 - The daemon uses the same core as the client mirror, so both sides share cell
   width, SGR, and reflow behavior.
 

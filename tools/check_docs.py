@@ -20,6 +20,8 @@ REQUIRED_FILES = [
     "REUSE.toml",
     "LICENSES/GPL-2.0-or-later.txt",
     "LICENSES/GPL-3.0-only.txt",
+    "data/color-schemes/QquakeDark.colorscheme",
+    "data/keyboard-layouts/default.keytab",
     "data/systemd/qqk.service",
     "docs/protocol.md",
     "docs/upstream-konsole.md",

@@ -10,6 +10,8 @@ add_library(qqk_core STATIC
     pane.h
     paths.cpp
     paths.h
+    profiles.cpp
+    profiles.h
     sessionprofile.cpp
     sessionprofile.h
     snapshot.cpp
