@@ -1196,8 +1196,9 @@ PTY stream capped at 4 MiB; the canonical screen-model encoder remains M2 work.
 **Acceptance:** daily-driver local terminal with tabs/splits; no tmux required.
 
 **Status:** in progress. Canonical Konsole-core snapshots, client-side
-emulation, a single-pane GUI, input, resize, and scrollback are working. Tabs,
-splits, search, copy/paste, profiles, and keyboard/color-scheme import remain.
+emulation, a single-pane GUI, input, resize, and scrollback are working. CI run
+`46849994779` passed build/test, format, docs, and REUSE. Tabs, splits, search,
+copy/paste, profiles, and keyboard/color-scheme import remain.
 
 ### M3 — Drop-down mode
 
@@ -1305,6 +1306,8 @@ truthful.
   local daemon auto-start, key encoding, paste shortcut, and scrollback wheel.
 - M2 tests: eight CTest cases, adding terminal-model replay, offscreen view
   rendering/input, and real client-connection integration.
+- M2 CI: run `46849994779` passed build/test, clang-format, documentation, and
+  REUSE.
 - M1 systemd: `data/systemd/qqk.service` installed as a user unit.
 - M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
   clarification for captured-output snapshots.
