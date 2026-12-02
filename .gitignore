@@ -1,0 +1,49 @@
+# C++ objects and libraries
+*.slo
+*.lo
+*.o
+*.obj
+*.a
+*.la
+*.lai
+*.so
+*.so.*
+*.dll
+*.dylib
+
+# Qt generated files
+object_script.*
+*_plugin_import.cpp
+/.qmake.cache
+/.qmake.stash
+*.moc
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.qmlc
+*.jsc
+*.qm
+*.prl
+*.qmlls.ini
+
+# Build directories and Makefiles
+Makefile*
+*build-*
+build/
+Debug/
+Release/
+
+# Qt unit tests
+target_wrapper.*
+
+# Qt Creator & IDE user files
+*.autosave
+*.pro.user*
+*.qbs.user*
+*.qmlproject.user*
+CMakeLists.txt.user*
+CMakeUserPresets.json
+*creator.user*
+*_qmlcache.qrc
+compile_commands.json
