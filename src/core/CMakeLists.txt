@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 add_library(qqk_core STATIC
+    ansidecoder.cpp
+    ansidecoder.h
     ids.cpp
     ids.h
     pane.cpp
@@ -12,6 +14,10 @@ add_library(qqk_core STATIC
     sessionprofile.h
     snapshot.cpp
     snapshot.h
+    terminalhistory.cpp
+    terminalhistory.h
+    terminalmodel.cpp
+    terminalmodel.h
     workspace.cpp
     workspace.h
 )

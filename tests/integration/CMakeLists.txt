@@ -4,6 +4,7 @@
 add_executable(qqk_daemon_integration_test daemon_test.cpp)
 
 target_link_libraries(qqk_daemon_integration_test PRIVATE
+    qqk_client
     qqk_proto
     qqk_warnings
     Qt6::Network

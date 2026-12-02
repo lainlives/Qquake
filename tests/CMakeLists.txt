@@ -3,6 +3,7 @@
 
 add_subdirectory(protocol)
 add_subdirectory(unit)
+add_subdirectory(ui)
 add_subdirectory(integration)
 
 add_test(NAME cli_version COMMAND $<TARGET_FILE:qqk> version)

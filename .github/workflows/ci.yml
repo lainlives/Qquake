@@ -31,8 +31,12 @@ jobs:
             cmake \
             ninja-build \
             gcc-c++ \
+            kf6-ki18n-devel \
+            kf6-kio-devel \
+            kf6-knotifications-devel \
             kf6-kpty-devel \
-            qt6-qtbase-devel
+            qt6-qtbase-devel \
+            qt6-qtmultimedia-devel
 
       - name: Configure
         run: cmake --preset debug

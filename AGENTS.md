@@ -1,7 +1,8 @@
 # Qquake — Project Handbook and Agent Instructions
 
-**Status:** M1 complete. `qqk daemon`, `bridge`, and `doctor` work and CI is
-green. The GUI and multi-pane operations are not implemented yet.
+**Status:** M2 in progress. The daemon and a single-pane desktop client work with
+canonical Konsole-core snapshots; tabs, splits, search, copy/paste, and profiles
+are still being implemented.
 **Product binary:** `qqk`
 **Canonical repository:** this directory (`Qquake/`), private GitHub repo `lainlives/Qquake`.
 **Upstream reference checkouts:** `../konsole/` and `../yakuake/` (read-only).
@@ -165,26 +166,28 @@ Qquake/
 │   ├── main.cpp                   # qqk command dispatch
 │   ├── bridge/                    # stdin/stdout ↔ socket relay
 │   ├── cli/                       # doctor and CLI helpers
-│   ├── core/                      # pane, workspace, paths, ULIDs, snapshots
+│   ├── client/                    # daemon connection and client mirror
+│   ├── core/                      # pane, workspace, terminal model, snapshots
 │   ├── daemon/                    # Unix server, client connections, logging
-│   └── proto/                     # frames, JSON messages, version
+│   ├── proto/                     # frames, JSON messages, version
+│   └── ui/                        # main window, terminal view, GUI entry
 ├── third_party/
-│   └── konsole-core/              # pinned Konsole Pty import
+│   └── konsole-core/              # pinned terminal core + compatibility stubs
 ├── tests/
-│   ├── integration/               # daemon, resize, reattach, bridge
+│   ├── integration/               # daemon, client, resize, reattach, bridge
 │   ├── protocol/                  # frame codec and golden fixture
-│   └── unit/                      # ULID and snapshot sanitizer
+│   ├── ui/                        # offscreen terminal-view rendering/input
+│   └── unit/                      # ULID, sanitizer, terminal-model replay
 ├── tools/
 │   └── check_docs.py
 ├── .github/workflows/ci.yml
 └── .clang-format
 ```
 
-M1 provides the headless daemon, local Unix socket, peer-UID check, one
-workspace/tab/pane, PTY creation, framing and JSON handshake, attach/snapshot,
-input, resize, detach/reattach, the SSH bridge, and `qqk doctor`. The GUI,
-multiple tabs/panes, canonical screen-model snapshots, and remote auto-start
-are not implemented yet.
+M2 currently provides the headless daemon, canonical ANSI snapshots from a
+vendored Konsole `Vt102Emulation`/`Screen` model, a single-pane Qt client, and a
+custom QPainter terminal renderer. Multiple tabs/panes, search, copy, profiles,
+and the drop-down window are not implemented yet.
 
 ### 3.2 Target repository layout
 
@@ -434,6 +437,10 @@ The daemon generates a canonical, self-contained ANSI replay of each pane:
 - The server serializes snapshot generation with output fanout so no live
   bytes interleave inside a pane snapshot.
 
+The daemon now generates this replay from Konsole's headless screen model
+(`Vt102Emulation`/`Screen`) through `src/core/ansidecoder.*`. The old M1
+captured-output replay is gone.
+
 The full normative rules are in `docs/protocol.md`.
 
 ### 4.10 Terminal core strategy
@@ -445,18 +452,19 @@ Plan:
 
 1. **M1 (done):** vendor Konsole's Linux `Pty` wrapper into
    `third_party/konsole-core/` with a pinned SHA. The daemon uses it headless.
-2. **M2:** vendor the terminal state core (`Emulation`/`Vt102Emulation`,
-   `Screen`/`ScreenWindow`, history, characters, decoders) and replace the
-   M1 raw-output replay with a canonical ANSI encoder.
+2. **M2 (core done):** vendor `Emulation`/`Vt102Emulation`,
+   `Screen`/`ScreenWindow`, characters, decoders, and keyboard translation;
+   replace raw-output replay with the canonical ANSI encoder. The remaining
+   M2 work is the tab/split UI and profile import.
 3. **Never** link against a distro-installed `konsoleprivate`: it is not a
    stable public ABI, headers are not installed, and behavior varies by
    version.
 4. Keep Qquake-specific changes to the core in small, clearly marked patches
    so upstream syncs stay possible. Prefer adapters in `src/terminal/` over
    editing imported files.
-5. The client should render with the same core (TerminalDisplay or a
-   Qquake-specific view built on ScreenWindow) so rendering and emulation
-   behavior match the daemon.
+5. The client renders with the same core through `TerminalModel` and a
+   Qquake-specific `TerminalView` built on `ScreenWindow`. Konsole's full
+   `TerminalDisplay` widget is not imported yet.
 
 Reuse map:
 
@@ -893,8 +901,9 @@ CI should eventually fail when `src/proto/**` changes without a matching
 - Linux (Fedora 44 development host).
 - C++20, CMake ≥ 3.21 (upstream Konsole uses 3.16; Qquake may use newer
   features only with a preset check).
-- Qt 6.6+; current host Qt 6.11.2.
-- KF6 6.12+; current host KF6 6.31.
+- Qt 6.6+ with Core, Gui, Network, Widgets, and Multimedia; current host Qt
+  6.11.2.
+- KF6 6.12+ with Pty, I18n, KIO, and Notifications; current host KF6 6.31.
 - Ninja, GCC 13+ or Clang 16+.
 - ICU (required by the Konsole character/decoder core).
 - OpenSSH client at runtime for remote mode.
@@ -912,23 +921,24 @@ ctest --preset debug --output-on-failure
 ```
 
 Available presets: `debug`, `release`, `asan`. The debug preset treats warnings
-as errors. M1 implements `qqk version`, `help`, `daemon`, `bridge`, and
-`doctor`; the GUI and multi-pane commands are not implemented.
+as errors. Current commands are `qqk` (single-pane GUI), `qqk gui`,
+`qqk daemon`, `qqk bridge`, `qqk doctor`, `qqk version`, and `qqk help`.
 
-The Konsole `Pty` wrapper is vendored in `third_party/konsole-core/` and pinned
-in `docs/upstream-konsole.md`. The developer-only `QQK_KONSOLE_SOURCE_DIR`
-option is reserved for the M2 screen-core import and is not implemented yet.
+The Konsole terminal core is vendored in `third_party/konsole-core/` and pinned
+in `docs/upstream-konsole.md`. It is built headlessly with compatibility stubs;
+the client uses the same core for its mirror emulation.
 
 ### 8.3 Runtime commands
 
 ```sh
-qqk daemon               # headless daemon, foreground in M1
+qqk                      # single-pane local GUI (auto-starts daemon if needed)
+qqk --gui --socket P     # GUI against a custom daemon socket
+qqk daemon               # headless daemon, foreground
 qqk daemon --foreground  # explicit foreground mode
 qqk daemon --socket P    # custom socket path
 qqk bridge               # stdio ↔ socket relay (SSH remote command)
 qqk doctor               # socket, Qt, SSH diagnostics
 qqk version
-qqk                      # prints usage until the GUI lands
 ```
 
 Target-state commands not implemented yet:
@@ -1185,6 +1195,10 @@ PTY stream capped at 4 MiB; the canonical screen-model encoder remains M2 work.
 
 **Acceptance:** daily-driver local terminal with tabs/splits; no tmux required.
 
+**Status:** in progress. Canonical Konsole-core snapshots, client-side
+emulation, a single-pane GUI, input, resize, and scrollback are working. Tabs,
+splits, search, copy/paste, profiles, and keyboard/color-scheme import remain.
+
 ### M3 — Drop-down mode
 
 - Drop-down window, global shortcut, per-screen geometry, keep-above,
@@ -1277,9 +1291,20 @@ truthful.
   verified against the daemon through a QProcess integration test.
 - M1 CLI: `qqk daemon`, `qqk bridge`, `qqk doctor`, `qqk version`, `qqk help`.
 - M1 snapshots: sanitized captured PTY replay (BEL/OSC stripped), capped at
-  4 MiB; attach/reattach replay tested.
+  4 MiB; superseded by the M2 canonical encoder.
 - M1 tests: six CTest cases covering CLI, frame codec, ULIDs, snapshot
   sanitization, daemon attach/resize/reattach, and the bridge.
+- M2 core: vendored Konsole `Emulation`/`Vt102Emulation`, `Screen`/
+  `ScreenWindow`, characters, decoders, keyboard translator, URLs, and Kitty
+  keys with a headless compatibility layer.
+- M2 snapshots: canonical ANSI encoder from the screen model, including
+  scrollback, SGR, cursor, alternate screen, and common terminal modes.
+- M2 client: `Connection` performs hello/attach/snapshot/live mirroring and
+  forwards input/resize; client-side `TerminalModel` replays snapshots.
+- M2 GUI: single-pane `MainWindow` and custom QPainter `TerminalView`, with
+  local daemon auto-start, key encoding, paste shortcut, and scrollback wheel.
+- M2 tests: eight CTest cases, adding terminal-model replay, offscreen view
+  rendering/input, and real client-connection integration.
 - M1 systemd: `data/systemd/qqk.service` installed as a user unit.
 - M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
   clarification for captured-output snapshots.
@@ -1304,13 +1329,13 @@ truthful.
 
 **In progress**
 
-- None.
+- M2: tabs and split panes, tab bar, search, copy/paste, and profile import.
 
 **Next**
 
-- M2: vendor the Konsole screen/emulation core with a pinned SHA.
-- M2: replace raw-output replay with a canonical ANSI snapshot encoder.
-- M2: desktop GUI, tab bar, split panes, terminal rendering, input encoding.
+- M2: daemon multi-tab/pane workspace and structural protocol operations.
+- M2: tab bar and split-pane UI fed by the shared layout tree.
+- M2: search, copy/paste, color schemes, keyboard layouts, and profiles.
 - Decide ADR-0008 (application ID) before packaging.
 
 **Blocked**
@@ -1319,12 +1344,15 @@ truthful.
 
 **Known risks**
 
-- M1 snapshots are the sanitized captured PTY stream capped at 4 MiB. This is
-  not the canonical line-oriented encoder and can omit very old output; M2
-  must replace it before GUI release.
-- The daemon has one tab and one pane; structural protocol operations other
-  than resize/get_state currently return a clear "not implemented in M1"
-  error.
+- The daemon still has one tab and one pane; structural protocol operations
+  other than resize/get_state return a clear "not implemented in M1" error.
+- The vendored Konsole core uses compatibility stubs for the widget/session
+  layer. Every new upstream import needs the same headless audit.
+- Qquake's capped in-memory history does not yet reflow on resize; the
+  upstream file history should be evaluated if reflow fidelity becomes a
+  blocker.
+- The GUI is single-pane and has no search, copy, profiles, or drop-down mode;
+  these are the remaining M2/M3 work.
 - `qqk bridge` does not auto-start the remote daemon yet; the daemon must be
   running or socket-activated.
 - The CI container is pinned to Fedora 44. Revisit the image and Qt/KF6

@@ -4,7 +4,7 @@
 #include "core/pane.h"
 
 #include "Pty.h"
-#include "core/snapshot.h"
+#include "core/terminalmodel.h"
 
 #include <QFileInfo>
 #include <QProcess>
@@ -38,10 +38,18 @@ bool Pane::start(const SessionProfile &profile, QString *error)
         m_title = profile.name;
     }
 
+    m_model = std::make_unique<TerminalModel>();
+    if (!m_model->reset(m_size.width(), m_size.height(), DefaultHistoryLimit, error)) {
+        m_model.reset();
+        return false;
+    }
+
     m_pty = new Konsole::Pty(this);
     connect(m_pty, &Konsole::Pty::receivedData, this, [this](const char *data, int length) {
         const QByteArray chunk(data, length);
-        appendOutput(chunk);
+        if (m_model) {
+            m_model->receive(chunk);
+        }
         Q_EMIT output(m_id, chunk);
     });
     connect(
@@ -56,6 +64,7 @@ bool Pane::start(const SessionProfile &profile, QString *error)
         }
         m_pty->deleteLater();
         m_pty = nullptr;
+        m_model.reset();
         return false;
     }
 
@@ -83,6 +92,7 @@ void Pane::stop()
     m_pty->deleteLater();
     m_pty = nullptr;
     m_pid = 0;
+    m_model.reset();
 }
 
 void Pane::write(const QByteArray &data)
@@ -103,12 +113,17 @@ void Pane::resize(const QSize &size)
     if (m_pty) {
         m_pty->setWindowSize(m_size.width(), m_size.height(), 0, 0);
     }
+    if (m_model) {
+        m_model->setSize(m_size.width(), m_size.height());
+    }
     Q_EMIT resized(m_id, m_size);
 }
 
 QByteArray Pane::snapshot() const
 {
-    return sanitizeSnapshot(m_outputLog);
+    return m_model ? m_model->canonicalSnapshot()
+                   : QByteArray("\x1b"
+                                "c");
 }
 
 QJsonObject Pane::metadataJson(const QString &tabId) const
@@ -159,13 +174,5 @@ QSize Pane::size() const
 bool Pane::isRunning() const
 {
     return m_pty && m_pty->state() != QProcess::NotRunning;
-}
-
-void Pane::appendOutput(const QByteArray &data)
-{
-    m_outputLog.append(data);
-    if (m_outputLog.size() > MaxOutputLog) {
-        m_outputLog.remove(0, m_outputLog.size() - MaxOutputLog);
-    }
 }
 } // namespace Qqk::Core

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Qquake Authors
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "client/connection.h"
 #include "proto/frame.h"
 #include "proto/messages.h"
 #include "proto/preamble.h"
@@ -12,6 +13,7 @@
 #include <QJsonObject>
 #include <QLocalSocket>
 #include <QProcess>
+#include <QSignalSpy>
 #include <QProcessEnvironment>
 #include <QTemporaryDir>
 #include <QTest>
@@ -301,6 +303,7 @@ private Q_SLOTS:
     void cleanupTestCase();
     void attachRunResizeReattach();
     void bridgeRelaysProtocol();
+    void clientConnectionMirrorsTerminal();
 
 private:
     QProcess m_daemon;
@@ -443,6 +446,21 @@ void DaemonIntegrationTest::bridgeRelaysProtocol()
         bridge.kill();
         bridge.waitForFinished(2000);
     }
+}
+
+void DaemonIntegrationTest::clientConnectionMirrorsTerminal()
+{
+    Qqk::Client::Connection connection(m_socketPath);
+    QSignalSpy attachedSpy(&connection, &Qqk::Client::Connection::attached);
+    connection.start();
+    QVERIFY2(attachedSpy.wait(5000), "client connection did not attach");
+
+    connection.requestSize(QSize(100, 30));
+    QTRY_VERIFY_WITH_TIMEOUT(connection.model()->columns() == 100, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(connection.model()->rows() == 30, 3000);
+
+    connection.sendInput(QByteArrayLiteral("printf 'client-marker\\n'\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(connection.model()->plainText().contains(QStringLiteral("client-marker")), 5000);
 }
 
 QTEST_GUILESS_MAIN(DaemonIntegrationTest)

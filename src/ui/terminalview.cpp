@@ -1,0 +1,292 @@
+// SPDX-FileCopyrightText: 2026 The Qquake Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "ui/terminalview.h"
+
+#include "core/terminalmodel.h"
+
+#include "Screen.h"
+#include "ScreenWindow.h"
+#include "characters/Character.h"
+#include "characters/ExtendedCharTable.h"
+#include "colorscheme/ColorScheme.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QFocusEvent>
+#include <QFontDatabase>
+#include <QFontMetricsF>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QPainter>
+#include <QWheelEvent>
+
+#include <algorithm>
+
+namespace Qqk::Ui
+{
+namespace
+{
+const QColor BackgroundColor(0x10, 0x12, 0x16);
+const QColor ForegroundColor(0xE6, 0xE6, 0xE6);
+const QColor CursorColor(0x8B, 0xB8, 0xFF, 190);
+} // namespace
+
+TerminalView::TerminalView(QWidget *parent) : QWidget(parent)
+{
+    setFocusPolicy(Qt::StrongFocus);
+    setAttribute(Qt::WA_OpaquePaintEvent);
+    setAutoFillBackground(false);
+    setCursor(Qt::IBeamCursor);
+
+    m_font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    m_font.setPointSize(11);
+    m_font.setStyleHint(QFont::Monospace);
+    setFont(m_font);
+
+    updateCellMetrics();
+}
+
+TerminalView::~TerminalView() = default;
+
+void TerminalView::setModel(Qqk::Core::TerminalModel *model)
+{
+    if (m_model) {
+        disconnect(m_model, nullptr, this, nullptr);
+    }
+
+    m_model = model;
+    if (m_model) {
+        connect(m_model, &Qqk::Core::TerminalModel::contentChanged, this, qOverload<>(&TerminalView::update));
+        m_columns = m_model->columns();
+        m_rows = m_model->rows();
+    }
+    update();
+}
+
+Qqk::Core::TerminalModel *TerminalView::model() const
+{
+    return m_model;
+}
+
+QSize TerminalView::sizeHint() const
+{
+    return QSize(static_cast<int>(m_columns * m_cellWidth) + 8, static_cast<int>(m_rows * m_cellHeight) + 8);
+}
+
+void TerminalView::updateCellMetrics()
+{
+    const QFontMetricsF metrics(m_font);
+    m_cellWidth = std::max<qreal>(1.0, metrics.horizontalAdvance(QLatin1Char('M')));
+    m_cellHeight = std::max<qreal>(1.0, metrics.height());
+}
+
+void TerminalView::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event)
+
+    QPainter painter(this);
+    painter.fillRect(rect(), BackgroundColor);
+
+    if (!m_model || !m_model->window()) {
+        return;
+    }
+
+    Konsole::ScreenWindow *window = m_model->window();
+    const Konsole::Character *cells = window->getImage();
+    const int columns = window->windowColumns();
+    const int rows = window->windowLines();
+    if (!cells || columns <= 0 || rows <= 0) {
+        return;
+    }
+
+    QFont boldFont = m_font;
+    boldFont.setBold(true);
+    QFont italicFont = m_font;
+    italicFont.setItalic(true);
+
+    for (int row = 0; row < rows; ++row) {
+        for (int column = 0; column < columns; ++column) {
+            const Konsole::Character &cell = cells[row * columns + column];
+            if (cell.isRightHalfOfDoubleWide()) {
+                continue;
+            }
+
+            QColor foreground = cell.foregroundColor.isValid() && cell.foregroundColor.colorSpace() != COLOR_SPACE_DEFAULT
+                                    ? cell.foregroundColor.color(Konsole::ColorScheme::defaultTable)
+                                    : ForegroundColor;
+            QColor background = cell.backgroundColor.isValid() && cell.backgroundColor.colorSpace() != COLOR_SPACE_DEFAULT
+                                    ? cell.backgroundColor.color(Konsole::ColorScheme::defaultTable)
+                                    : BackgroundColor;
+
+            if (cell.rendition.f.reverse != 0) {
+                std::swap(foreground, background);
+            }
+
+            const QRectF cellRect(column * m_cellWidth, row * m_cellHeight, m_cellWidth, m_cellHeight);
+            if (background != BackgroundColor) {
+                painter.fillRect(cellRect, background);
+            }
+
+            QString text;
+            if (cell.rendition.f.extended != 0) {
+                ushort length = 0;
+                const char32_t *extended = Konsole::ExtendedCharTable::instance.lookupExtendedChar(cell.character, length);
+                if (extended && length > 0) {
+                    text = QString::fromUcs4(extended, length);
+                }
+            } else if (cell.character != 0 && !QChar::isSpace(static_cast<char32_t>(cell.character))) {
+                text = QString::fromUcs4(&cell.character, 1);
+            }
+
+            if (text.isEmpty()) {
+                continue;
+            }
+
+            painter.setFont(cell.rendition.f.bold != 0 ? boldFont : (cell.rendition.f.italic != 0 ? italicFont : m_font));
+            painter.setPen(foreground);
+            painter.drawText(cellRect, Qt::AlignLeft | Qt::AlignVCenter, text);
+        }
+    }
+
+    Konsole::Screen *screen = m_model->screen();
+    if (screen && window->atEndOfOutput()) {
+        const int cursorX = screen->getCursorX();
+        const int cursorY = screen->getCursorY();
+        if (cursorX >= 0 && cursorX < columns && cursorY >= 0 && cursorY < rows) {
+            const QRectF cursorRect(cursorX * m_cellWidth, cursorY * m_cellHeight, m_cellWidth, m_cellHeight);
+            painter.fillRect(cursorRect, CursorColor);
+        }
+    }
+}
+
+void TerminalView::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    notifySize();
+}
+
+void TerminalView::notifySize()
+{
+    const int columns = std::max(2, static_cast<int>(width() / m_cellWidth));
+    const int rows = std::max(2, static_cast<int>(height() / m_cellHeight));
+    if (columns == m_columns && rows == m_rows) {
+        return;
+    }
+
+    m_columns = columns;
+    m_rows = rows;
+    Q_EMIT sizeChanged(QSize(columns, rows));
+}
+
+void TerminalView::keyPressEvent(QKeyEvent *event)
+{
+    if (event->matches(QKeySequence::Paste)) {
+        const QString text = QApplication::clipboard()->text();
+        if (!text.isEmpty()) {
+            Q_EMIT inputReceived(text.toUtf8());
+        }
+        event->accept();
+        return;
+    }
+
+    const QByteArray bytes = encodeKey(event);
+    if (!bytes.isEmpty()) {
+        Q_EMIT inputReceived(bytes);
+        event->accept();
+        return;
+    }
+
+    QWidget::keyPressEvent(event);
+}
+
+QByteArray TerminalView::encodeKey(QKeyEvent *event) const
+{
+    const int key = event->key();
+    const Qt::KeyboardModifiers modifiers = event->modifiers();
+    const bool control = modifiers.testFlag(Qt::ControlModifier);
+    const bool alt = modifiers.testFlag(Qt::AltModifier);
+
+    QByteArray bytes;
+    switch (key) {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        bytes = QByteArrayLiteral("\r");
+        break;
+    case Qt::Key_Backspace:
+        bytes = QByteArrayLiteral("\x7f");
+        break;
+    case Qt::Key_Tab:
+        bytes = modifiers.testFlag(Qt::ShiftModifier) ? QByteArrayLiteral("\x1b[Z") : QByteArrayLiteral("\t");
+        break;
+    case Qt::Key_Escape:
+        bytes = QByteArrayLiteral("\x1b");
+        break;
+    case Qt::Key_Up:
+        bytes = QByteArrayLiteral("\x1b[A");
+        break;
+    case Qt::Key_Down:
+        bytes = QByteArrayLiteral("\x1b[B");
+        break;
+    case Qt::Key_Right:
+        bytes = QByteArrayLiteral("\x1b[C");
+        break;
+    case Qt::Key_Left:
+        bytes = QByteArrayLiteral("\x1b[D");
+        break;
+    case Qt::Key_Home:
+        bytes = QByteArrayLiteral("\x1b[H");
+        break;
+    case Qt::Key_End:
+        bytes = QByteArrayLiteral("\x1b[F");
+        break;
+    case Qt::Key_Delete:
+        bytes = QByteArrayLiteral("\x1b[3~");
+        break;
+    case Qt::Key_PageUp:
+        bytes = QByteArrayLiteral("\x1b[5~");
+        break;
+    case Qt::Key_PageDown:
+        bytes = QByteArrayLiteral("\x1b[6~");
+        break;
+    default:
+        break;
+    }
+
+    if (bytes.isEmpty() && control && key >= Qt::Key_A && key <= Qt::Key_Z) {
+        bytes.append(static_cast<char>(key - Qt::Key_A + 1));
+    }
+
+    if (bytes.isEmpty() && !event->text().isEmpty() && !event->text().at(0).isNull() && event->text().at(0).isPrint()) {
+        bytes = event->text().toUtf8();
+    }
+
+    if (!bytes.isEmpty() && alt) {
+        bytes.prepend('\x1b');
+    }
+    return bytes;
+}
+
+void TerminalView::wheelEvent(QWheelEvent *event)
+{
+    if (!m_model || !m_model->window()) {
+        QWidget::wheelEvent(event);
+        return;
+    }
+
+    const int lines = event->angleDelta().y() / 120 * 3;
+    if (lines != 0) {
+        m_model->window()->scrollBy(Konsole::ScreenWindow::ScrollLines, -lines, false);
+        update();
+        event->accept();
+        return;
+    }
+    QWidget::wheelEvent(event);
+}
+
+void TerminalView::focusInEvent(QFocusEvent *event)
+{
+    QWidget::focusInEvent(event);
+    update();
+}
+} // namespace Qqk::Ui

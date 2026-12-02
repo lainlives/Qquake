@@ -8,7 +8,9 @@
 #include "core/paths.h"
 #include "daemon/daemon.h"
 #include "proto/version.h"
+#include "ui/guimain.h"
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QString>
 #include <QStringList>
@@ -25,6 +27,7 @@ void printUsage(QTextStream &out)
     out << "Usage: qqk <command> [options]\n"
         << "\n"
         << "Commands:\n"
+        << "  gui        Open the desktop client (default when no command is given)\n"
         << "  version    Print the Qquake and protocol versions\n"
         << "  daemon     Run the headless terminal daemon\n"
         << "  bridge     Relay stdin/stdout to the daemon (used over SSH)\n"
@@ -33,11 +36,9 @@ void printUsage(QTextStream &out)
         << "\n"
         << "Daemon options:\n"
         << "  --socket <path>    Override the local daemon socket\n"
-        << "  --foreground       Run in the foreground (default in M1)\n"
+        << "  --foreground       Run in the foreground (default)\n"
         << "\n"
-        << "Bridge and doctor accept --socket <path>.\n"
-        << "The daemon, bridge, and doctor are M1 functionality; the GUI is not\n"
-        << "implemented yet.\n";
+        << "The GUI, daemon, bridge, and doctor accept --socket <path>.\n";
 }
 
 void printVersion(QTextStream &out)
@@ -144,6 +145,16 @@ int runDoctor(const QStringList &arguments)
 
 int main(int argc, char *argv[])
 {
+    const QString firstArgument = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
+
+    if (firstArgument.isEmpty() || firstArgument == QStringLiteral("--gui") || firstArgument == QStringLiteral("gui")) {
+        QApplication app(argc, argv);
+        QCoreApplication::setApplicationName(QStringLiteral("qqk"));
+        QCoreApplication::setApplicationVersion(QStringLiteral(QQK_VERSION));
+        QCoreApplication::setOrganizationName(QStringLiteral("Qquake"));
+        return Qqk::Ui::run(app, app.arguments());
+    }
+
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("qqk"));
     QCoreApplication::setApplicationVersion(QStringLiteral(QQK_VERSION));
@@ -151,11 +162,6 @@ int main(int argc, char *argv[])
 
     const QStringList arguments = app.arguments();
     QTextStream out(stdout);
-
-    if (arguments.size() == 1) {
-        printUsage(out);
-        return ExitSuccess;
-    }
 
     const QString command = arguments.at(1);
 

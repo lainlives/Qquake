@@ -11,6 +11,8 @@
 #include <QSize>
 #include <QString>
 
+#include <memory>
+
 namespace Konsole
 {
 class Pty;
@@ -18,12 +20,11 @@ class Pty;
 
 namespace Qqk::Core
 {
+class TerminalModel;
+
 /**
- * One terminal process and the output log needed to replay it to a newly
- * attached client.
- *
- * M1 keeps the raw PTY stream as the snapshot source. The canonical ANSI
- * line encoder is part of the Konsole screen-core import planned for M2.
+ * One terminal process plus the headless screen/history model used for
+ * canonical snapshots.
  */
 class Pane : public QObject
 {
@@ -66,8 +67,6 @@ private:
     QSize m_size {80, 24};
     int m_pid = 0;
     Konsole::Pty *m_pty = nullptr;
-    QByteArray m_outputLog;
-
-    static constexpr qsizetype MaxOutputLog = 4 * 1024 * 1024;
+    std::unique_ptr<TerminalModel> m_model;
 };
 } // namespace Qqk::Core

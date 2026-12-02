@@ -10,9 +10,9 @@ terminal. The daemon keeps tabs, split panes, PTYs, and scrollback alive; local
 and remote clients attach to the same workspace. Remote access uses the system
 OpenSSH client, not a Qquake network listener.
 
-**Status: M1 complete.** `qqk daemon`, `bridge`, and `doctor` work; CI is
-green. The GUI, multiple tabs/panes, canonical screen-model snapshots, and
-remote auto-start are not implemented yet.
+**Status: M2 in progress.** The daemon, canonical Konsole-core snapshots, and
+a single-pane desktop client work. Multiple tabs/panes, search, copy/paste,
+profiles, and remote GUI attach are not implemented yet.
 
 ## Build
 
@@ -21,8 +21,10 @@ Requirements:
 - Linux (development host: Fedora 44)
 - CMake 3.21 or newer
 - C++20 compiler (GCC 13+ or Clang 16+)
-- Qt 6.6 or newer with Core, Network, and Test
-- KF6 6.12 or newer with Pty (`kf6-kpty-devel`)
+- Qt 6.6 or newer with Core, Gui, Network, Widgets, Multimedia, and Test
+- KF6 6.12 or newer with Pty, I18n, KIO, and Notifications
+  (`kf6-kpty-devel`, `kf6-ki18n-devel`, `kf6-kio-devel`,
+  `kf6-knotifications-devel`)
 - Ninja
 
 ```sh
@@ -42,36 +44,42 @@ protocol 1.0
 Other presets: `release`, `asan`. `asan` enables AddressSanitizer and
 UndefinedBehaviorSanitizer.
 
-## Try the M1 daemon
+## Run
+
+```sh
+./build/debug/bin/qqk
+```
+
+This opens a single-pane GUI and auto-starts the local daemon if its socket is
+absent. To run the daemon explicitly:
 
 ```sh
 ./build/debug/bin/qqk daemon --socket /tmp/qqk-demo/daemon.sock
-# in another terminal:
 ./build/debug/bin/qqk doctor --socket /tmp/qqk-demo/daemon.sock
 ```
 
-The integration test starts a daemon, attaches a raw protocol client, runs a
-command, resizes the PTY, detaches, reattaches, and verifies that prior output
-is replayed.
-
-Snapshot replay is currently the sanitized captured PTY stream (capped at
-4 MiB). The canonical screen-model encoder arrives with the Konsole screen-core
-import in M2.
+The integration test starts a daemon, attaches a raw protocol client and the
+real client connection, runs commands, resizes the PTY, detaches, reattaches,
+and verifies canonical snapshot replay. The offscreen UI test paints the
+terminal view and checks key encoding.
 
 ## Repository map
 
 | Path | Purpose |
 | --- | --- |
 | `src/main.cpp` | Single `qqk` entry point and subcommand dispatch |
-| `src/core/` | Workspace, pane, PTY profile, paths, ULIDs, snapshot sanitizer |
+| `src/core/` | Workspace, pane, terminal model, ANSI snapshot, paths, ULIDs |
 | `src/daemon/` | Unix socket server, client connections, fanout |
 | `src/bridge/` | SSH stdin/stdout ↔ socket relay |
 | `src/cli/` | `qqk doctor` |
+| `src/client/` | Daemon connection and client-side terminal mirror |
+| `src/ui/` | Main window, GUI entry, and QPainter terminal view |
 | `src/proto/` | Framing, JSON messages, protocol version, bridge preamble |
-| `third_party/konsole-core/` | Pinned Konsole PTY import |
-| `tests/unit/` | ULID and snapshot sanitizer tests |
+| `third_party/konsole-core/` | Pinned headless Emulation/Screen/Pty core |
+| `tests/unit/` | ULID, sanitizer, and terminal-model replay tests |
+| `tests/ui/` | Offscreen terminal-view rendering and input test |
 | `tests/protocol/` | Frame codec tests and golden fixtures |
-| `tests/integration/` | Daemon attach/resize/reattach and bridge tests |
+| `tests/integration/` | Daemon, client, resize/reattach, and bridge tests |
 | `docs/protocol.md` | Normative wire specification |
 | `docs/upstream-konsole.md` | Pinned upstream SHA and import policy |
 | `docs/decisions/` | Architecture Decision Records |
