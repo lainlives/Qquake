@@ -1314,6 +1314,8 @@ The following MAY be approximated:
 
 - cursor shape details beyond the common DECSCUSR values;
 - uncommon underline styles and underline colors;
+- DEC double-width/double-height line attributes (characters still render at
+  normal width if omitted);
 - character set designations for legacy charsets;
 - tab stops beyond the first 256 columns;
 - hyperlink metadata;
