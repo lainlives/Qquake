@@ -10,10 +10,9 @@ terminal. The daemon keeps tabs, split panes, PTYs, and scrollback alive; local
 and remote clients attach to the same workspace. Remote access uses the system
 OpenSSH client, not a Qquake network listener.
 
-**Status: M1 headless daemon implemented locally; CI pending.** Available
-commands are `qqk version`, `help`, `daemon`, `bridge`, and `doctor`. The GUI,
-multiple tabs/panes, canonical screen-model snapshots, and remote auto-start are
-not implemented yet.
+**Status: M1 complete.** `qqk daemon`, `bridge`, and `doctor` work; CI is
+green. The GUI, multiple tabs/panes, canonical screen-model snapshots, and
+remote auto-start are not implemented yet.
 
 ## Build
 

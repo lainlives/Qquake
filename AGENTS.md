@@ -1,8 +1,7 @@
 # Qquake — Project Handbook and Agent Instructions
 
-**Status:** M1 headless daemon implemented locally; CI is pending. `qqk daemon`,
-`bridge`, and `doctor` work; the GUI and multi-pane operations are not
-implemented yet.
+**Status:** M1 complete. `qqk daemon`, `bridge`, and `doctor` work and CI is
+green. The GUI and multi-pane operations are not implemented yet.
 **Product binary:** `qqk`
 **Canonical repository:** this directory (`Qquake/`), private GitHub repo `lainlives/Qquake`.
 **Upstream reference checkouts:** `../konsole/` and `../yakuake/` (read-only).
@@ -1173,9 +1172,9 @@ clang-format, documentation, REUSE).
 **Acceptance:** integration test starts a daemon, attaches a raw test client,
 runs `printf`, receives output, resizes, and survives client disconnect.
 
-**Status:** implemented locally on 2026-12-02; CI pending. The snapshot is the
-sanitized captured PTY stream capped at 4 MiB; the canonical screen-model
-encoder remains M2 work.
+**Status:** met 2026-12-02. CI run `46833464516` passed build/test,
+clang-format, documentation, and REUSE. The snapshot is the sanitized captured
+PTY stream capped at 4 MiB; the canonical screen-model encoder remains M2 work.
 
 ### M2 — Desktop GUI
 
@@ -1281,8 +1280,11 @@ truthful.
   4 MiB; attach/reattach replay tested.
 - M1 tests: six CTest cases covering CLI, frame codec, ULIDs, snapshot
   sanitization, daemon attach/resize/reattach, and the bridge.
+- M1 systemd: `data/systemd/qqk.service` installed as a user unit.
 - M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
   clarification for captured-output snapshots.
+- M1 CI: run `46833464516` passed build/test (including the integration test),
+  clang-format, documentation, and REUSE.
 - M0 repository skeleton: CMake project, `debug`/`release`/`asan` presets,
   strict warning target, `.clang-format`, and `.gitignore` updates.
 - Minimal `qqk` executable with `version` and `help`; other subcommands remain
@@ -1302,7 +1304,7 @@ truthful.
 
 **In progress**
 
-- M1: GitHub Actions verification of the daemon/bridge changes.
+- None.
 
 **Next**
 
