@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2026 The Qquake Authors
+# SPDX-License-Identifier: GPL-3.0-only
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build and test (Fedora 44)
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Prepare container for actions
+        run: dnf -y install git nodejs
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          dnf -y install \
+            cmake \
+            ninja-build \
+            gcc-c++ \
+            qt6-qtbase-devel
+
+      - name: Configure
+        run: cmake --preset debug
+
+      - name: Build
+        run: cmake --build --preset debug
+
+      - name: Test
+        run: ctest --preset debug --output-on-failure
+
+      - name: Smoke-test the binary
+        run: ./build/debug/bin/qqk version
+
+  format:
+    name: clang-format
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Prepare container for actions
+        run: dnf -y install git nodejs
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install formatting tools
+        run: dnf -y install clang-tools-extra findutils
+
+      - name: Check formatting
+        run: |
+          find src tests -type f \( -name '*.cpp' -o -name '*.h' \) -print0 \
+            | xargs -0 clang-format --dry-run --Werror
+
+  docs:
+    name: Documentation checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check documentation
+        run: python3 tools/check_docs.py
+
+  reuse:
+    name: REUSE licensing
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Prepare container for actions
+        run: dnf -y install git nodejs
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install REUSE
+        run: dnf -y install reuse
+
+      - name: Lint licensing metadata
+        run: reuse lint

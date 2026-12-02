@@ -47,3 +47,9 @@ CMakeUserPresets.json
 *creator.user*
 *_qmlcache.qrc
 compile_commands.json
+
+# Tooling caches
+.cache/
+.clangd/
+.idea/
+.vscode/

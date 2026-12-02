@@ -1,6 +1,8 @@
 # Qquake — Project Handbook and Agent Instructions
 
-**Status:** bootstrap / documentation only. No product code exists yet.
+**Status:** M0 bootstrap complete locally; CI is pending its first runner
+execution. The project configures, builds, and tests; `qqk version` works. The
+daemon, bridge, GUI, and protocol messages are not implemented yet.
 **Product binary:** `qqk`
 **Canonical repository:** this directory (`Qquake/`), private GitHub repo `lainlives/Qquake`.
 **Upstream reference checkouts:** `../konsole/` and `../yakuake/` (read-only).
@@ -146,15 +148,36 @@ Relative paths from this handbook: upstream is `../konsole/` and
 
 ```
 Qquake/
-├── .git/
-├── .gitignore
-├── AGENTS.md            # this file
-└── docs/
-    └── protocol.md      # draft wire specification (v1)
+├── AGENTS.md
+├── CMakeLists.txt
+├── CMakePresets.json
+├── README.md
+├── REUSE.toml
+├── LICENSES/
+│   └── GPL-3.0-only.txt
+├── docs/
+│   ├── protocol.md
+│   └── decisions/                 # ADR-0001 ... ADR-0007
+├── src/
+│   ├── main.cpp                   # qqk version/help stub
+│   └── proto/
+│       ├── frame.cpp
+│       ├── frame.h
+│       └── version.h
+├── tests/
+│   └── protocol/
+│       ├── frame_test.cpp
+│       └── golden/hello_frame.hex
+├── tools/
+│   └── check_docs.py
+├── .github/workflows/ci.yml
+└── .clang-format
 ```
 
-There is no CMake project, source code, or test suite yet. Do not pretend
-otherwise in status reports.
+M0 provides the build skeleton, a version/help executable, the frame codec,
+the protocol golden-test harness, ADRs, REUSE metadata, documentation checks,
+and CI. The daemon, bridge, GUI, JSON message layer, and PTY integration do not
+exist yet.
 
 ### 3.2 Target repository layout
 
@@ -869,20 +892,24 @@ CI should eventually fail when `src/proto/**` changes without a matching
 - Optional: `libsystemd` for `sd_notify`, `xkbcommon`, Wayland/Plasma
   protocols, X11 libraries.
 
-### 8.2 Commands (target state, once CMake exists)
+### 8.2 Commands
 
 ```sh
-cmake -S Qquake -B Qquake/build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build Qquake/build
-ctest --test-dir Qquake/build --output-on-failure
-Qquake/build/bin/qqk --version
-Qquake/build/bin/qqk doctor
+cd Qquake
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug --output-on-failure
+./build/debug/bin/qqk version
 ```
 
-Development builds may use the adjacent Konsole checkout:
+Available presets: `debug`, `release`, `asan`. The debug preset treats warnings
+as errors. Only `qqk version` and `qqk help` are implemented in M0.
+
+When the Konsole adapter lands in M1, development builds will use the adjacent
+checkout through a developer-only option:
 
 ```sh
-cmake -S Qquake -B Qquake/build -G Ninja \
+cmake -S Qquake -B Qquake/build/konsole-dev -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug \
   -DQQK_KONSOLE_SOURCE_DIR="$PWD/konsole"
 ```
@@ -967,8 +994,10 @@ Exit codes: `0` success, `64` usage error, `65` data/protocol error,
 - Avoid `qDebug()` in production; use `qCDebug` categories:
   `qqk.daemon`, `qqk.proto`, `qqk.client`, `qqk.ui`, `qqk.terminal`.
 - Add SPDX headers to every new file:
+  <!-- REUSE-IgnoreStart -->
   `// SPDX-FileCopyrightText: 2026 The Qquake Authors`
   `// SPDX-License-Identifier: GPL-3.0-only`
+  <!-- REUSE-IgnoreEnd -->
 
 ### 9.2 Error handling and logging
 
@@ -1024,7 +1053,8 @@ Exit codes: `0` success, `64` usage error, `65` data/protocol error,
 
 ### 9.6 Licensing and upstream code
 
-Qquake's intended license is **GPL-3.0-only**. Rationale:
+Qquake is licensed **GPL-3.0-only**. The decision and compatibility rationale
+are recorded in [ADR-0007](docs/decisions/ADR-0007-gpl-3.0-only.md). Rationale:
 
 - Konsole is `GPL-2.0-or-later`; GPLv3 can incorporate it.
 - Yakuake is offered under `GPL-2.0-only OR GPL-3.0-only OR
@@ -1034,8 +1064,10 @@ Qquake's intended license is **GPL-3.0-only**. Rationale:
 Rules:
 
 - Preserve every upstream SPDX header and copyright notice verbatim.
-- Add `LICENSES/GPL-3.0-only.txt` and, for imported GPL-2.0-or-later files,
+- Keep `LICENSES/GPL-3.0-only.txt` and, for imported GPL-2.0-or-later files,
   the corresponding license text as required by REUSE.
+- Keep `REUSE.toml` accurate for generated/configuration files that cannot
+  carry an inline SPDX header.
 - Do not copy Yakuake code under its GPL-2.0-only option into a GPLv3 work.
 - Do not copy Konsole branding, icons, or desktop metadata.
 - When in doubt, reimplement the behavior instead of copying the file.
@@ -1117,6 +1149,9 @@ unblocks it.
 **Acceptance:** `cmake --preset debug` configures an empty-but-valid project;
 CI green; docs complete.
 
+**Status:** complete locally on 2026-12-02; the GitHub Actions workflow still
+needs its first real runner execution before M0 is fully closed.
+
 ### M1 — Headless daemon and raw protocol
 
 - Vendored Konsole core subset with pinned SHA.
@@ -1187,8 +1222,8 @@ transport, with no protocol forks.
 | ADR-0003 | Single `qqk` binary with subcommands | Accepted | User requirement |
 | ADR-0004 | Reuse Konsole terminal core, vendored and pinned | Accepted | GPL-compatible |
 | ADR-0005 | ANSI snapshot replay + live PTY stream | Accepted | Allows thin clients later |
-| ADR-0006 | One workspace per daemon in v1 | Proposed | Protocol carries workspace ID |
-| ADR-0007 | GPL-3.0-only license | Proposed | Needs final review before first code |
+| ADR-0006 | One workspace per daemon in v1 | Accepted | Protocol carries workspace ID |
+| ADR-0007 | GPL-3.0-only license | Accepted | See `docs/decisions/ADR-0007-gpl-3.0-only.md` |
 | ADR-0008 | Application ID `io.github.lainlives.Qquake` | Proposed | Can change before packaging |
 | ADR-0009 | Default size policy `smallest` | Proposed | Configurable per workspace |
 | ADR-0010 | Shared active tab/pane in v1 | Proposed | Per-client focus later |
@@ -1223,12 +1258,21 @@ truthful.
 
 **Done**
 
-- Verified upstream checkouts `../konsole/` (Qt6/KF6, `konsoleprivate`) and
-  `../yakuake/` (KParts + KWayland drop-down).
-- Created this handbook with source-tree maps and architecture decisions.
-- Created draft wire specification `docs/protocol.md`.
-- Confirmed repository is clean on `main` with remote
-  `https://github.com/lainlives/Qquake.git`.
+- M0 repository skeleton: CMake project, `debug`/`release`/`asan` presets,
+  strict warning target, `.clang-format`, and `.gitignore` updates.
+- Minimal `qqk` executable with `version` and `help`; other subcommands remain
+  unimplemented.
+- Protocol framing library (`src/proto/frame.*`) with big-endian length
+  validation, known-type checks, and partial-frame handling.
+- QtTest protocol suite and golden hello-frame fixture under
+  `tests/protocol/`.
+- ADRs 0001–0007 covering daemon/client split, SSH bridge, single binary,
+  Konsole reuse, ANSI snapshots, one workspace, and GPL-3.0-only licensing.
+- `LICENSES/GPL-3.0-only.txt`, `REUSE.toml`, and a passing `reuse lint`.
+- `tools/check_docs.py` for required files, relative links, and protocol
+  version drift.
+- GitHub Actions CI for build/test, clang-format, docs, and REUSE checks.
+- Updated README, AGENTS source-tree/status sections, and decision table.
 
 **In progress**
 
@@ -1236,9 +1280,11 @@ truthful.
 
 **Next**
 
-- M0: CMake skeleton, presets, `.clang-format`, license files, ADRs.
-- Decide ADR-0007 (license) and ADR-0008 (application ID).
-- Add protocol golden-test harness and CI.
+- M1: vendor the Konsole core with a pinned SHA and `docs/upstream-konsole.md`.
+- M1: Unix socket server, peer-UID check, handshake, one workspace/tab/pane.
+- M1: PTY create/read/write/resize, snapshot encoder, and raw-client
+  integration test.
+- Decide ADR-0008 (application ID) before packaging.
 
 **Blocked**
 
@@ -1246,6 +1292,9 @@ truthful.
 
 **Known risks**
 
+- The GitHub Actions workflow has not been exercised on a real runner yet;
+  the Fedora 44 container, Qt package set, and `actions/checkout` behavior must
+  be verified on the first push.
 - Konsole's `konsoleprivate` is not a stable library; vendoring must be done
   carefully with license attribution and an upstream sync procedure.
 - Snapshot replay fidelity for unusual terminal modes is the hardest
