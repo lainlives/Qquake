@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "client/connection.h"
+#include "core/terminalmodel.h"
 #include "proto/frame.h"
 #include "proto/messages.h"
 #include "proto/preamble.h"
@@ -455,12 +456,62 @@ void DaemonIntegrationTest::clientConnectionMirrorsTerminal()
     connection.start();
     QVERIFY2(attachedSpy.wait(5000), "client connection did not attach");
 
-    connection.requestSize(QSize(100, 30));
-    QTRY_VERIFY_WITH_TIMEOUT(connection.model()->columns() == 100, 3000);
-    QTRY_VERIFY_WITH_TIMEOUT(connection.model()->rows() == 30, 3000);
+    QVERIFY(!connection.panesJson().isEmpty());
+    const quint32 firstPane = static_cast<quint32>(connection.panesJson().at(0).toObject().value(QStringLiteral("id")).toInt());
+    QVERIFY(firstPane > 0);
+    Qqk::Core::TerminalModel *firstModel = connection.model(firstPane);
+    QVERIFY(firstModel);
 
-    connection.sendInput(QByteArrayLiteral("printf 'client-marker\\n'\n"));
-    QTRY_VERIFY_WITH_TIMEOUT(connection.model()->plainText().contains(QStringLiteral("client-marker")), 5000);
+    connection.requestSize(QSize(100, 30));
+    QTRY_VERIFY_WITH_TIMEOUT(firstModel->columns() == 100, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(firstModel->rows() == 30, 3000);
+
+    connection.sendInput(firstPane, QByteArrayLiteral("printf 'client-marker\\n'\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(firstModel->plainText().contains(QStringLiteral("client-marker")), 5000);
+
+    const QJsonArray initialTabArray = connection.workspaceJson().value(QStringLiteral("tabs")).toArray();
+    QVERIFY(!initialTabArray.isEmpty());
+    const QString firstTab = initialTabArray.at(0).toObject().value(QStringLiteral("id")).toString();
+    connection.requestNewPane(firstTab, firstPane, Qt::Horizontal, 0.5);
+    QTRY_VERIFY_WITH_TIMEOUT(connection.panesJson().size() == 2, 5000);
+
+    quint32 splitPane = 0;
+    for (const QJsonValue &paneValue : connection.panesJson()) {
+        const quint32 paneId = static_cast<quint32>(paneValue.toObject().value(QStringLiteral("id")).toInt());
+        if (paneId != firstPane) {
+            splitPane = paneId;
+        }
+    }
+    QVERIFY(splitPane > 0);
+    QVERIFY(connection.model(splitPane));
+    connection.sendInput(splitPane, QByteArrayLiteral("printf 'split-marker\\n'\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(connection.model(splitPane)->plainText().contains(QStringLiteral("split-marker")), 5000);
+    connection.requestClosePane(splitPane);
+    QTRY_VERIFY_WITH_TIMEOUT(connection.panesJson().size() == 1, 5000);
+
+    const int initialTabs = connection.workspaceJson().value(QStringLiteral("tabs")).toArray().size();
+    connection.requestNewTab();
+    QTRY_VERIFY_WITH_TIMEOUT(connection.workspaceJson().value(QStringLiteral("tabs")).toArray().size() == initialTabs + 1, 5000);
+
+    quint32 secondPane = 0;
+    QString secondTab;
+    const QJsonArray tabs = connection.workspaceJson().value(QStringLiteral("tabs")).toArray();
+    for (const QJsonValue &tabValue : tabs) {
+        const QJsonObject tab = tabValue.toObject();
+        const quint32 pane = static_cast<quint32>(tab.value(QStringLiteral("active_pane")).toInt());
+        if (pane != firstPane) {
+            secondPane = pane;
+            secondTab = tab.value(QStringLiteral("id")).toString();
+            break;
+        }
+    }
+    QVERIFY(secondPane > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(connection.model(secondPane) != nullptr, 3000);
+    connection.sendInput(secondPane, QByteArrayLiteral("printf 'second-tab\\n'\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(connection.model(secondPane)->plainText().contains(QStringLiteral("second-tab")), 5000);
+
+    connection.requestCloseTab(secondTab);
+    QTRY_VERIFY_WITH_TIMEOUT(connection.workspaceJson().value(QStringLiteral("tabs")).toArray().size() == initialTabs, 5000);
 }
 
 QTEST_GUILESS_MAIN(DaemonIntegrationTest)

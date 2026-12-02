@@ -17,6 +17,7 @@
 #include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QKeySequence>
 #include <QPainter>
 #include <QWheelEvent>
@@ -74,6 +75,27 @@ QSize TerminalView::sizeHint() const
     return QSize(static_cast<int>(m_columns * m_cellWidth) + 8, static_cast<int>(m_rows * m_cellHeight) + 8);
 }
 
+QSize TerminalView::gridSize() const
+{
+    return QSize(m_columns, m_rows);
+}
+
+QString TerminalView::selectedText() const
+{
+    if (!m_model || !m_model->window()) {
+        return {};
+    }
+    return m_model->window()->selectedText(Konsole::Screen::PlainText | Konsole::Screen::PreserveLineBreaks);
+}
+
+void TerminalView::copySelection()
+{
+    const QString text = selectedText();
+    if (!text.isEmpty()) {
+        QApplication::clipboard()->setText(text);
+    }
+}
+
 void TerminalView::updateCellMetrics()
 {
     const QFontMetricsF metrics(m_font);
@@ -119,7 +141,7 @@ void TerminalView::paintEvent(QPaintEvent *event)
                                     ? cell.backgroundColor.color(Konsole::ColorScheme::defaultTable)
                                     : BackgroundColor;
 
-            if (cell.rendition.f.reverse != 0) {
+            if (cell.rendition.f.reverse != 0 || window->isSelected(column, row)) {
                 std::swap(foreground, background);
             }
 
@@ -177,6 +199,49 @@ void TerminalView::notifySize()
     m_columns = columns;
     m_rows = rows;
     Q_EMIT sizeChanged(QSize(columns, rows));
+}
+
+QPoint TerminalView::cellAt(const QPoint &position) const
+{
+    return QPoint(std::clamp(static_cast<int>(position.x() / m_cellWidth), 0, std::max(0, m_columns - 1)),
+                  std::clamp(static_cast<int>(position.y() / m_cellHeight), 0, std::max(0, m_rows - 1)));
+}
+
+void TerminalView::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && m_model && m_model->window()) {
+        setFocus();
+        m_selecting = true;
+        const QPoint cell = cellAt(event->position().toPoint());
+        m_model->window()->setSelectionStart(cell.x(), cell.y(), false);
+        m_model->window()->setSelectionEnd(cell.x(), cell.y(), true);
+        update();
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void TerminalView::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_selecting && m_model && m_model->window()) {
+        const QPoint cell = cellAt(event->position().toPoint());
+        m_model->window()->setSelectionEnd(cell.x(), cell.y(), true);
+        update();
+        event->accept();
+        return;
+    }
+    QWidget::mouseMoveEvent(event);
+}
+
+void TerminalView::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_selecting && event->button() == Qt::LeftButton) {
+        m_selecting = false;
+        event->accept();
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
 }
 
 void TerminalView::keyPressEvent(QKeyEvent *event)
@@ -287,6 +352,7 @@ void TerminalView::wheelEvent(QWheelEvent *event)
 void TerminalView::focusInEvent(QFocusEvent *event)
 {
     QWidget::focusInEvent(event);
+    Q_EMIT focused();
     update();
 }
 } // namespace Qqk::Ui

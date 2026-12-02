@@ -10,9 +10,9 @@ terminal. The daemon keeps tabs, split panes, PTYs, and scrollback alive; local
 and remote clients attach to the same workspace. Remote access uses the system
 OpenSSH client, not a Qquake network listener.
 
-**Status: M2 in progress.** The daemon, canonical Konsole-core snapshots, and
-a single-pane desktop client work. Multiple tabs/panes, search, copy/paste,
-profiles, and remote GUI attach are not implemented yet.
+**Status: M2 core working.** The daemon, canonical Konsole-core snapshots, and
+a tabbed/split desktop client work, including copy/paste and scrollback. Search,
+profiles, color schemes, keyboard layouts, and remote GUI attach remain.
 
 ## Build
 
@@ -50,18 +50,20 @@ UndefinedBehaviorSanitizer.
 ./build/debug/bin/qqk
 ```
 
-This opens a single-pane GUI and auto-starts the local daemon if its socket is
-absent. To run the daemon explicitly:
+This opens the GUI, starts a local daemon if its socket is absent, and attaches
+to the shared workspace. `Ctrl+Shift+T` opens a tab, `Ctrl+Shift+Right/Down`
+splits the active pane, and `Ctrl+Shift+C/V` copy and paste. To run the daemon
+explicitly:
 
 ```sh
 ./build/debug/bin/qqk daemon --socket /tmp/qqk-demo/daemon.sock
 ./build/debug/bin/qqk doctor --socket /tmp/qqk-demo/daemon.sock
 ```
 
-The integration test starts a daemon, attaches a raw protocol client and the
-real client connection, runs commands, resizes the PTY, detaches, reattaches,
-and verifies canonical snapshot replay. The offscreen UI test paints the
-terminal view and checks key encoding.
+The integration tests cover raw protocol attach, the real client connection,
+tabs, split panes, resize, detach/reattach, and canonical snapshot replay. The
+offscreen UI tests paint the terminal view, exercise key encoding and selection
+copy, and create/close tabs and splits.
 
 ## Repository map
 

@@ -84,6 +84,11 @@ bool Daemon::start(QString *error)
     m_workspace = new Qqk::Core::Workspace(this);
     connect(m_workspace, &Qqk::Core::Workspace::output, this, &Daemon::broadcastOutput);
     connect(m_workspace, &Qqk::Core::Workspace::paneResized, this, &Daemon::onPaneResized);
+    connect(m_workspace, &Qqk::Core::Workspace::paneCreated, this, &Daemon::onPaneCreated);
+    connect(m_workspace, &Qqk::Core::Workspace::activeChanged, this, &Daemon::onActiveChanged);
+    connect(m_workspace, &Qqk::Core::Workspace::stateChanged, this, [this] {
+        broadcastEvent(QStringLiteral("workspace_state"), m_workspace->stateJson());
+    });
     connect(m_workspace, &Qqk::Core::Workspace::paneExited, this, [](quint32 paneId) { qCInfo(lcDaemon) << "pane exited:" << paneId; });
 
     const Qqk::Core::SessionProfile profile = Qqk::Core::defaultSessionProfile();
@@ -169,6 +174,25 @@ void Daemon::onPaneResized(quint32 paneId, const QSize &size, quint64 revision)
     data.insert(QStringLiteral("size"), sizeObject);
     data.insert(QStringLiteral("revision"), static_cast<qint64>(revision));
     broadcastEvent(QStringLiteral("pane_resized"), data);
+}
+
+void Daemon::onPaneCreated(quint32 paneId)
+{
+    const QList<ClientConnection *> clients = m_clients;
+    for (ClientConnection *client : clients) {
+        if (client->isAttached()) {
+            client->sendSnapshot(paneId);
+        }
+    }
+}
+
+void Daemon::onActiveChanged(const QString &tabId, quint32 paneId, quint64 revision)
+{
+    QJsonObject data;
+    data.insert(QStringLiteral("tab"), tabId);
+    data.insert(QStringLiteral("pane"), static_cast<int>(paneId));
+    data.insert(QStringLiteral("revision"), static_cast<qint64>(revision));
+    broadcastEvent(QStringLiteral("active_changed"), data);
 }
 
 void Daemon::onSignal()

@@ -16,3 +16,22 @@ set_tests_properties(ui_terminalview PROPERTIES
     LABELS "unit;ui"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
+
+add_executable(qqk_tabbed_window_test tabbed_window_test.cpp)
+target_link_libraries(qqk_tabbed_window_test PRIVATE
+    qqk_client
+    qqk_ui
+    qqk_warnings
+    Qt6::Network
+    Qt6::Test
+    Qt6::Widgets
+)
+target_compile_definitions(qqk_tabbed_window_test PRIVATE
+    QQK_BINARY="$<TARGET_FILE:qqk>"
+)
+add_test(NAME ui_tabbed_window COMMAND qqk_tabbed_window_test)
+set_tests_properties(ui_tabbed_window PROPERTIES
+    LABELS "integration;ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 30
+)

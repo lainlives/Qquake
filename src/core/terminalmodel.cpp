@@ -42,6 +42,7 @@ bool TerminalModel::reset(int columns, int rows, int historyLimit, QString *erro
     m_emulation->setHistory(TerminalHistoryType(m_historyLimit));
     m_emulation->setImageSize(m_rows, m_columns);
     m_window = m_emulation->createWindow();
+    m_window->setWindowLines(m_rows);
     m_window->setTrackOutput(true);
     Q_EMIT contentChanged();
     return true;
@@ -53,6 +54,9 @@ void TerminalModel::setSize(int columns, int rows)
     m_rows = std::clamp(rows, 2, 1000);
     if (m_emulation) {
         m_emulation->setImageSize(m_rows, m_columns);
+        if (m_window) {
+            m_window->setWindowLines(m_rows);
+        }
         Q_EMIT contentChanged();
     }
 }

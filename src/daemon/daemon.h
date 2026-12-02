@@ -47,6 +47,8 @@ private Q_SLOTS:
     void acceptConnections();
     void onClientClosed(ClientConnection *connection);
     void onPaneResized(quint32 paneId, const QSize &size, quint64 revision);
+    void onPaneCreated(quint32 paneId);
+    void onActiveChanged(const QString &tabId, quint32 paneId, quint64 revision);
     void onSignal();
 
 private:

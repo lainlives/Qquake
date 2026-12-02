@@ -39,6 +39,7 @@ public:
 
     void sendEvent(const QString &event, const QJsonObject &data = {});
     void sendData(quint32 paneId, const QByteArray &data);
+    void sendSnapshot(quint32 paneId);
 
 Q_SIGNALS:
     void closed(ClientConnection *connection);
@@ -57,7 +58,6 @@ private:
     void sendFrame(Proto::FrameType type, QByteArrayView payload);
     void sendResponse(qint64 id, const QJsonObject &result);
     void sendError(qint64 id, const QString &code, const QString &message, bool fatal = false, const QJsonObject &data = {});
-    void sendSnapshot();
     void rejectInput(quint32 paneId, const QString &reason);
 
     QLocalSocket *m_socket;

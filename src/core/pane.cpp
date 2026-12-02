@@ -102,11 +102,11 @@ void Pane::write(const QByteArray &data)
     }
 }
 
-void Pane::resize(const QSize &size)
+bool Pane::resize(const QSize &size)
 {
     const QSize bounded(std::clamp(size.width(), 2, 1000), std::clamp(size.height(), 2, 1000));
     if (bounded == m_size) {
-        return;
+        return false;
     }
 
     m_size = bounded;
@@ -116,7 +116,7 @@ void Pane::resize(const QSize &size)
     if (m_model) {
         m_model->setSize(m_size.width(), m_size.height());
     }
-    Q_EMIT resized(m_id, m_size);
+    return true;
 }
 
 QByteArray Pane::snapshot() const

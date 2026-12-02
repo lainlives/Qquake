@@ -1617,6 +1617,7 @@ Changing any of them is a protocol change.
 | 1.0-draft | 2026-12-02 | Initial draft: framing, handshake, attach, snapshots, input, resize, structure, events, errors, versioning, security. Unimplemented. |
 | 1.0-draft | 2026-12-02 | Clarify that snapshot generation may use captured PTY output; M1 uses a sanitized 4 MiB replay. |
 | 1.0-draft | 2026-12-02 | M2 reference daemon emits the canonical screen-model ANSI snapshot; wire messages unchanged. |
+| 1.0-draft | 2026-12-02 | M2 daemon implements tab and split-pane structural operations from §8; wire messages unchanged. |
 
 When this document changes, add a row here and bump the protocol version in the
 implementation. Do not edit history silently.

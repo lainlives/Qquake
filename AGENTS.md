@@ -1,8 +1,8 @@
 # Qquake — Project Handbook and Agent Instructions
 
-**Status:** M2 in progress. The daemon and a single-pane desktop client work with
-canonical Konsole-core snapshots; tabs, splits, search, copy/paste, and profiles
-are still being implemented.
+**Status:** M2 core working. The daemon and desktop client support tabs, split
+panes, canonical snapshots, input, resize, scrollback, copy, and paste. Search,
+profile import, color schemes, and keyboard layouts remain.
 **Product binary:** `qqk`
 **Canonical repository:** this directory (`Qquake/`), private GitHub repo `lainlives/Qquake`.
 **Upstream reference checkouts:** `../konsole/` and `../yakuake/` (read-only).
@@ -185,9 +185,9 @@ Qquake/
 ```
 
 M2 currently provides the headless daemon, canonical ANSI snapshots from a
-vendored Konsole `Vt102Emulation`/`Screen` model, a single-pane Qt client, and a
-custom QPainter terminal renderer. Multiple tabs/panes, search, copy, profiles,
-and the drop-down window are not implemented yet.
+vendored Konsole `Vt102Emulation`/`Screen` model, a tabbed/split Qt client, and a
+custom QPainter terminal renderer with copy/paste and scrollback. Search,
+profile import, color schemes, keyboard layouts, and the drop-down window remain.
 
 ### 3.2 Target repository layout
 
@@ -1195,10 +1195,10 @@ PTY stream capped at 4 MiB; the canonical screen-model encoder remains M2 work.
 
 **Acceptance:** daily-driver local terminal with tabs/splits; no tmux required.
 
-**Status:** in progress. Canonical Konsole-core snapshots, client-side
-emulation, a single-pane GUI, input, resize, and scrollback are working. CI run
-`46849994779` passed build/test, format, docs, and REUSE. Tabs, splits, search,
-copy/paste, profiles, and keyboard/color-scheme import remain.
+**Status:** core working. Canonical Konsole-core snapshots, client-side
+emulation, tabs, split panes, input, resize, scrollback, copy, and paste are
+working. Search, profiles, color schemes, and keyboard layouts remain. CI will
+be re-run after this slice.
 
 ### M3 — Drop-down mode
 
@@ -1302,12 +1302,15 @@ truthful.
   scrollback, SGR, cursor, alternate screen, and common terminal modes.
 - M2 client: `Connection` performs hello/attach/snapshot/live mirroring and
   forwards input/resize; client-side `TerminalModel` replays snapshots.
-- M2 GUI: single-pane `MainWindow` and custom QPainter `TerminalView`, with
-  local daemon auto-start, key encoding, paste shortcut, and scrollback wheel.
-- M2 tests: eight CTest cases, adding terminal-model replay, offscreen view
-  rendering/input, and real client-connection integration.
-- M2 CI: run `46849994779` passed build/test, clang-format, documentation, and
-  REUSE.
+- M2 GUI: tabbed `MainWindow`, recursive split layout with `QSplitter`, custom
+  QPainter `TerminalView`, local daemon auto-start, key encoding, copy/paste,
+  and scrollback wheel.
+- M2 workspace: daemon-owned tabs and split trees, `new_tab`, `close_tab`,
+  `rename_tab`, `move_tab`, `activate_tab`, `focus_pane`, `new_pane`,
+  `close_pane`, and `resize_split`.
+- M2 tests: nine CTest cases, adding split/tab daemon integration, offscreen
+  split/tab window tests, and terminal-view selection/copy.
+- M2 CI: the previous slice passed run `46849994779`; this slice is pending.
 - M1 systemd: `data/systemd/qqk.service` installed as a user unit.
 - M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
   clarification for captured-output snapshots.
@@ -1332,14 +1335,14 @@ truthful.
 
 **In progress**
 
-- M2: tabs and split panes, tab bar, search, copy/paste, and profile import.
+- M2 polish: search, profile import, color schemes, and keyboard layouts.
 
 **Next**
 
-- M2: daemon multi-tab/pane workspace and structural protocol operations.
-- M2: tab bar and split-pane UI fed by the shared layout tree.
-- M2: search, copy/paste, color schemes, keyboard layouts, and profiles.
+- M2: search UI and match navigation.
+- M2: Konsole-compatible profile, color-scheme, and keytab loading.
 - Decide ADR-0008 (application ID) before packaging.
+- M3: drop-down window and global shortcut.
 
 **Blocked**
 
@@ -1354,8 +1357,11 @@ truthful.
 - Qquake's capped in-memory history does not yet reflow on resize; the
   upstream file history should be evaluated if reflow fidelity becomes a
   blocker.
-- The GUI is single-pane and has no search, copy, profiles, or drop-down mode;
-  these are the remaining M2/M3 work.
+- The GUI has no search, profile import, color schemes, keyboard layouts, or
+  drop-down mode yet; these are the remaining M2/M3 work.
+- Split-ratio dragging sends `resize_split`, which rebuilds the client tab from
+  `workspace_state`; this is correct but visually rougher than an in-place
+  resize and should be refined.
 - `qqk bridge` does not auto-start the remote daemon yet; the daemon must be
   running or socket-activated.
 - The CI container is pinned to Fedora 44. Revisit the image and Qt/KF6

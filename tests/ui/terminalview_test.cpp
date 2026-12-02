@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/terminalmodel.h"
+#include "ScreenWindow.h"
 #include "ui/terminalview.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -41,6 +44,12 @@ void TerminalViewTest::paintsAndEmitsInput()
     QTest::keyClick(&view, Qt::Key_Return);
     QVERIFY(inputSpy.size() >= 2);
     QCOMPARE(inputSpy.at(1).at(0).toByteArray(), QByteArrayLiteral("\r"));
+
+    model.window()->setSelectionStart(0, 0, false);
+    model.window()->setSelectionEnd(5, 0, true);
+    QApplication::clipboard()->clear();
+    view.copySelection();
+    QVERIFY(QApplication::clipboard()->text().contains(QStringLiteral("hello")));
 }
 
 QTEST_MAIN(TerminalViewTest)

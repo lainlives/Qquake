@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/terminalmodel.h"
+#include "ScreenWindow.h"
 
 #include <QTest>
 
@@ -26,6 +27,7 @@ void TerminalModelTest::rendersPlainText()
     const QString text = model.plainText();
     QVERIFY(text.contains(QStringLiteral("hello")));
     QVERIFY(text.contains(QStringLiteral("world")));
+    QCOMPARE(model.window()->windowLines(), 24);
 }
 
 void TerminalModelTest::emitsSgrAndCursorInSnapshot()

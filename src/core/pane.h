@@ -40,7 +40,7 @@ public:
     void stop();
 
     void write(const QByteArray &data);
-    void resize(const QSize &size);
+    bool resize(const QSize &size);
 
     QByteArray snapshot() const;
     QJsonObject metadataJson(const QString &tabId) const;
@@ -54,7 +54,6 @@ public:
 
 Q_SIGNALS:
     void output(quint32 paneId, const QByteArray &data);
-    void resized(quint32 paneId, const QSize &size);
     void exited(quint32 paneId);
 
 private:

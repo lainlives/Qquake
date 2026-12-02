@@ -298,7 +298,10 @@ void ClientConnection::handleRequest(qint64 id, const QString &operation, const 
         sendResponse(id, result);
 
         sendEvent(QStringLiteral("workspace_state"), m_workspace->stateJson());
-        sendSnapshot();
+        const QList<quint32> paneIds = m_workspace->paneIds();
+        for (quint32 paneId : paneIds) {
+            sendSnapshot(paneId);
+        }
 
         QJsonObject ready;
         ready.insert(QStringLiteral("workspace"), QStringLiteral("main"));
@@ -378,19 +381,135 @@ void ClientConnection::handleRequest(qint64 id, const QString &operation, const 
         return;
     }
 
-    static const QSet<QString> UnimplementedOperations = {
-        QStringLiteral("new_tab"),
-        QStringLiteral("close_tab"),
-        QStringLiteral("rename_tab"),
-        QStringLiteral("move_tab"),
-        QStringLiteral("activate_tab"),
-        QStringLiteral("focus_pane"),
-        QStringLiteral("new_pane"),
-        QStringLiteral("close_pane"),
-        QStringLiteral("resize_split"),
-    };
-    if (UnimplementedOperations.contains(operation)) {
-        sendError(id, QStringLiteral("bad_request"), QStringLiteral("operation is not implemented in M1"), false);
+    if (operation == QStringLiteral("new_tab")) {
+        Qqk::Core::SessionProfile profile = Qqk::Core::defaultSessionProfile();
+        const QString cwd = params.value(QStringLiteral("cwd")).toString();
+        if (!cwd.isEmpty()) {
+            profile.workingDirectory = cwd;
+        }
+        const QString title = params.value(QStringLiteral("title")).toString();
+        const bool activate = params.value(QStringLiteral("activate")).toBool(true);
+
+        QString error;
+        const auto tab = m_workspace->newTab(profile, title, activate, &error);
+        if (tab.paneId == 0) {
+            sendError(id, QStringLiteral("bad_request"), error, false);
+            return;
+        }
+
+        QJsonObject result;
+        result.insert(QStringLiteral("tab"), tab.tabId);
+        result.insert(QStringLiteral("pane"), static_cast<int>(tab.paneId));
+        result.insert(QStringLiteral("revision"), static_cast<qint64>(tab.revision));
+        sendResponse(id, result);
+        return;
+    }
+
+    if (operation == QStringLiteral("close_tab")) {
+        QString error;
+        const QString tab = params.value(QStringLiteral("tab")).toString();
+        if (tab.isEmpty() || !m_workspace->closeTab(tab, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing tab") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
+        return;
+    }
+
+    if (operation == QStringLiteral("rename_tab")) {
+        QString error;
+        const QString tab = params.value(QStringLiteral("tab")).toString();
+        const QString title = params.value(QStringLiteral("title")).toString();
+        if (tab.isEmpty() || !m_workspace->renameTab(tab, title, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing tab") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
+        return;
+    }
+
+    if (operation == QStringLiteral("move_tab")) {
+        QString error;
+        const QString tab = params.value(QStringLiteral("tab")).toString();
+        const int index = params.value(QStringLiteral("index")).toInt();
+        if (tab.isEmpty() || !m_workspace->moveTab(tab, index, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing tab") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
+        return;
+    }
+
+    if (operation == QStringLiteral("activate_tab")) {
+        QString error;
+        const QString tab = params.value(QStringLiteral("tab")).toString();
+        if (tab.isEmpty() || !m_workspace->activateTab(tab, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing tab") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
+        return;
+    }
+
+    if (operation == QStringLiteral("focus_pane")) {
+        QString error;
+        const quint32 pane = static_cast<quint32>(params.value(QStringLiteral("pane")).toInt());
+        if (pane == 0 || !m_workspace->focusPane(pane, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing pane") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
+        return;
+    }
+
+    if (operation == QStringLiteral("new_pane")) {
+        const QString tab = params.value(QStringLiteral("tab")).toString();
+        const quint32 target = static_cast<quint32>(params.value(QStringLiteral("target")).toInt());
+        const QString split = params.value(QStringLiteral("split")).toString(QStringLiteral("row"));
+        const Qt::Orientation orientation = split == QStringLiteral("column") ? Qt::Vertical : Qt::Horizontal;
+        const double ratio = params.value(QStringLiteral("ratio")).toDouble(0.5);
+
+        Qqk::Core::SessionProfile profile = Qqk::Core::defaultSessionProfile();
+        const QString cwd = params.value(QStringLiteral("cwd")).toString();
+        if (!cwd.isEmpty()) {
+            profile.workingDirectory = cwd;
+        }
+
+        QString error;
+        const auto pane = m_workspace->newPane(tab, target, orientation, ratio, profile, &error);
+        if (pane.paneId == 0) {
+            sendError(id, QStringLiteral("bad_request"), error, false);
+            return;
+        }
+
+        QJsonObject result;
+        result.insert(QStringLiteral("pane"), static_cast<int>(pane.paneId));
+        result.insert(QStringLiteral("node"), pane.nodeId);
+        result.insert(QStringLiteral("revision"), static_cast<qint64>(pane.revision));
+        sendResponse(id, result);
+        return;
+    }
+
+    if (operation == QStringLiteral("close_pane")) {
+        const quint32 pane = static_cast<quint32>(params.value(QStringLiteral("pane")).toInt());
+        QString error;
+        if (pane == 0 || !m_workspace->closePane(pane, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing pane") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
+        return;
+    }
+
+    if (operation == QStringLiteral("resize_split")) {
+        const QString node = params.value(QStringLiteral("node")).toString();
+        const double ratio = params.value(QStringLiteral("ratio")).toDouble(0.5);
+        QString error;
+        if (node.isEmpty() || !m_workspace->resizeSplit(node, ratio, &error)) {
+            sendError(id, QStringLiteral("bad_request"), error.isEmpty() ? QStringLiteral("missing node") : error, false);
+            return;
+        }
+        sendResponse(id, QJsonObject {{QStringLiteral("revision"), static_cast<qint64>(m_workspace->revision())}});
         return;
     }
 
@@ -411,12 +530,9 @@ void ClientConnection::handleInput(QByteArrayView payload)
         return;
     }
 
-    if (*paneId != m_workspace->paneId()) {
+    if (!m_workspace->write(*paneId, payload.sliced(4).toByteArray())) {
         rejectInput(*paneId, QStringLiteral("pane_closed"));
-        return;
     }
-
-    m_workspace->write(payload.sliced(4).toByteArray());
 }
 
 void ClientConnection::sendJson(const QJsonObject &object)
@@ -458,11 +574,13 @@ void ClientConnection::sendError(qint64 id, const QString &code, const QString &
     sendJson(Proto::makeError(id, code, message, fatal, data));
 }
 
-void ClientConnection::sendSnapshot()
+void ClientConnection::sendSnapshot(quint32 paneId)
 {
-    const QByteArray snapshot = m_workspace->snapshot();
-    const quint32 paneId = m_workspace->paneId();
-    const QSize size = m_workspace->size();
+    const QByteArray snapshot = m_workspace->snapshot(paneId);
+    const QSize size = m_workspace->paneSize(paneId);
+    if (!size.isValid()) {
+        return;
+    }
 
     QJsonObject begin;
     begin.insert(QStringLiteral("pane"), static_cast<int>(paneId));

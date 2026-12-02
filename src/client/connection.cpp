@@ -3,15 +3,17 @@
 
 #include "client/connection.h"
 
+#include "core/terminalmodel.h"
 #include "proto/messages.h"
 #include "proto/version.h"
 
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QUuid>
+
+#include <utility>
 
 namespace Qqk::Client
 {
@@ -40,9 +42,19 @@ void Connection::stop()
     m_attached = false;
 }
 
-Qqk::Core::TerminalModel *Connection::model()
+Qqk::Core::TerminalModel *Connection::model(quint32 paneId) const
 {
-    return &m_model;
+    return m_models.value(paneId, nullptr);
+}
+
+QJsonObject Connection::workspaceJson() const
+{
+    return m_workspaceObject;
+}
+
+QJsonArray Connection::panesJson() const
+{
+    return m_panesArray;
 }
 
 QString Connection::socketPath() const
@@ -55,12 +67,12 @@ bool Connection::isAttached() const
     return m_attached;
 }
 
-void Connection::sendInput(const QByteArray &data)
+void Connection::sendInput(quint32 paneId, const QByteArray &data)
 {
-    if (!m_attached || m_paneId == 0 || data.isEmpty()) {
+    if (!m_attached || paneId == 0 || data.isEmpty()) {
         return;
     }
-    sendFrame(Proto::FrameType::Input, Proto::panePayload(m_paneId, data));
+    sendFrame(Proto::FrameType::Input, Proto::panePayload(paneId, data));
 }
 
 void Connection::sendResize(const QSize &size)
@@ -71,18 +83,9 @@ void Connection::sendResize(const QSize &size)
 
     m_size = size;
 
-    QJsonObject sizeObject;
-    sizeObject.insert(QStringLiteral("cols"), size.width());
-    sizeObject.insert(QStringLiteral("rows"), size.height());
-
     QJsonObject params;
-    params.insert(QStringLiteral("size"), sizeObject);
-
-    QJsonObject request;
-    request.insert(QStringLiteral("id"), m_nextRequestId++);
-    request.insert(QStringLiteral("op"), QStringLiteral("resize"));
-    request.insert(QStringLiteral("params"), params);
-    sendJson(request);
+    params.insert(QStringLiteral("size"), QJsonObject {{QStringLiteral("cols"), size.width()}, {QStringLiteral("rows"), size.height()}});
+    sendRequest(QStringLiteral("resize"), params);
 }
 
 void Connection::requestSize(const QSize &size)
@@ -91,6 +94,58 @@ void Connection::requestSize(const QSize &size)
     if (m_attached) {
         sendResize(size);
     }
+}
+
+void Connection::requestNewTab()
+{
+    QJsonObject params;
+    params.insert(QStringLiteral("activate"), true);
+    sendRequest(QStringLiteral("new_tab"), params);
+}
+
+void Connection::requestCloseTab(const QString &tabId)
+{
+    sendRequest(QStringLiteral("close_tab"), QJsonObject {{QStringLiteral("tab"), tabId}});
+}
+
+void Connection::requestRenameTab(const QString &tabId, const QString &title)
+{
+    sendRequest(QStringLiteral("rename_tab"), QJsonObject {{QStringLiteral("tab"), tabId}, {QStringLiteral("title"), title}});
+}
+
+void Connection::requestMoveTab(const QString &tabId, int index)
+{
+    sendRequest(QStringLiteral("move_tab"), QJsonObject {{QStringLiteral("tab"), tabId}, {QStringLiteral("index"), index}});
+}
+
+void Connection::requestActivateTab(const QString &tabId)
+{
+    sendRequest(QStringLiteral("activate_tab"), QJsonObject {{QStringLiteral("tab"), tabId}});
+}
+
+void Connection::requestFocusPane(quint32 paneId)
+{
+    sendRequest(QStringLiteral("focus_pane"), QJsonObject {{QStringLiteral("pane"), static_cast<int>(paneId)}});
+}
+
+void Connection::requestNewPane(const QString &tabId, quint32 targetPaneId, Qt::Orientation orientation, double ratio)
+{
+    QJsonObject params;
+    params.insert(QStringLiteral("tab"), tabId);
+    params.insert(QStringLiteral("target"), static_cast<int>(targetPaneId));
+    params.insert(QStringLiteral("split"), orientation == Qt::Vertical ? QStringLiteral("column") : QStringLiteral("row"));
+    params.insert(QStringLiteral("ratio"), ratio);
+    sendRequest(QStringLiteral("new_pane"), params);
+}
+
+void Connection::requestClosePane(quint32 paneId)
+{
+    sendRequest(QStringLiteral("close_pane"), QJsonObject {{QStringLiteral("pane"), static_cast<int>(paneId)}});
+}
+
+void Connection::requestResizeSplit(const QString &nodeId, double ratio)
+{
+    sendRequest(QStringLiteral("resize_split"), QJsonObject {{QStringLiteral("node"), nodeId}, {QStringLiteral("ratio"), ratio}});
 }
 
 void Connection::onConnected()
@@ -111,12 +166,9 @@ void Connection::onConnected()
     params.insert(QStringLiteral("capabilities"),
                   QJsonArray {QStringLiteral("ansi-snapshot"), QStringLiteral("truecolor"), QStringLiteral("control")});
 
-    QJsonObject hello;
     m_helloRequestId = m_nextRequestId++;
-    hello.insert(QStringLiteral("id"), m_helloRequestId);
-    hello.insert(QStringLiteral("op"), QStringLiteral("hello"));
-    hello.insert(QStringLiteral("params"), params);
-    sendJson(hello);
+    sendJson(QJsonObject {
+        {QStringLiteral("id"), m_helloRequestId}, {QStringLiteral("op"), QStringLiteral("hello")}, {QStringLiteral("params"), params}});
 }
 
 void Connection::onReadyRead()
@@ -195,42 +247,42 @@ void Connection::handleJson(const QByteArray &payload)
     const QJsonObject data = object.value(QStringLiteral("data")).toObject();
 
     if (event == QStringLiteral("workspace_state")) {
-        const QJsonArray panes = data.value(QStringLiteral("panes")).toArray();
-        if (!panes.isEmpty()) {
-            const QJsonObject pane = panes.at(0).toObject();
-            m_paneId = static_cast<quint32>(pane.value(QStringLiteral("id")).toInt());
-            m_historyLimit = pane.value(QStringLiteral("history_limit")).toInt(10000);
-            const QJsonObject size = pane.value(QStringLiteral("size")).toObject();
-            m_size = QSize(size.value(QStringLiteral("cols")).toInt(80), size.value(QStringLiteral("rows")).toInt(24));
-        }
+        syncWorkspace(data.value(QStringLiteral("workspace")).toObject(), data.value(QStringLiteral("panes")).toArray());
     } else if (event == QStringLiteral("snapshot_begin")) {
+        const quint32 paneId = static_cast<quint32>(data.value(QStringLiteral("pane")).toInt());
         const int columns = data.value(QStringLiteral("cols")).toInt(m_size.width());
         const int rows = data.value(QStringLiteral("rows")).toInt(m_size.height());
-        QString error;
-        if (!m_model.reset(columns, rows, m_historyLimit, &error)) {
-            Q_EMIT errorOccurred(error);
-            return;
+        int historyLimit = 10000;
+        for (const QJsonValue &paneValue : std::as_const(m_panesArray)) {
+            const QJsonObject pane = paneValue.toObject();
+            if (static_cast<quint32>(pane.value(QStringLiteral("id")).toInt()) == paneId) {
+                historyLimit = pane.value(QStringLiteral("history_limit")).toInt(10000);
+                break;
+            }
         }
-        m_size = QSize(columns, rows);
+        ensureModel(paneId, QSize(columns, rows), historyLimit);
+        m_models.value(paneId)->reset(columns, rows, historyLimit);
     } else if (event == QStringLiteral("snapshot_end")) {
         // Snapshot chunks have already been fed to the model.
     } else if (event == QStringLiteral("ready")) {
         m_attached = true;
         Q_EMIT attached();
     } else if (event == QStringLiteral("pane_resized")) {
+        const quint32 paneId = static_cast<quint32>(data.value(QStringLiteral("pane")).toInt());
         const QJsonObject size = data.value(QStringLiteral("size")).toObject();
         const QSize newSize(size.value(QStringLiteral("cols")).toInt(), size.value(QStringLiteral("rows")).toInt());
-        if (newSize.isValid()) {
-            m_size = newSize;
-            m_model.setSize(newSize.width(), newSize.height());
-            Q_EMIT terminalResized(newSize);
+        if (Qqk::Core::TerminalModel *paneModel = model(paneId); paneModel && newSize.isValid()) {
+            paneModel->setSize(newSize.width(), newSize.height());
+            Q_EMIT paneResized(paneId, newSize);
         }
+    } else if (event == QStringLiteral("active_changed")) {
+        m_activeTab = data.value(QStringLiteral("tab")).toString();
+        m_activePane = static_cast<quint32>(data.value(QStringLiteral("pane")).toInt());
+        Q_EMIT activeChanged(m_activeTab, m_activePane);
     } else if (event == QStringLiteral("input_rejected")) {
         Q_EMIT errorOccurred(QStringLiteral("daemon rejected input: %1").arg(data.value(QStringLiteral("reason")).toString()));
     } else if (event == QStringLiteral("server_shutdown")) {
         Q_EMIT disconnected();
-    } else if (event == QStringLiteral("error")) {
-        Q_EMIT errorOccurred(data.value(QStringLiteral("message")).toString());
     }
 }
 
@@ -241,11 +293,13 @@ void Connection::handleBinary(Proto::FrameType type, const QByteArray &payload)
     }
 
     const auto paneId = Proto::readPaneId(payload);
-    if (!paneId.has_value() || *paneId != m_paneId) {
+    if (!paneId.has_value()) {
         return;
     }
 
-    m_model.receive(payload.mid(4));
+    if (Qqk::Core::TerminalModel *paneModel = model(*paneId)) {
+        paneModel->receive(payload.mid(4));
+    }
 }
 
 void Connection::sendJson(const QJsonObject &object)
@@ -267,6 +321,15 @@ void Connection::sendFrame(Proto::FrameType type, QByteArrayView payload)
     m_socket.flush();
 }
 
+void Connection::sendRequest(const QString &operation, const QJsonObject &params)
+{
+    QJsonObject request;
+    request.insert(QStringLiteral("id"), m_nextRequestId++);
+    request.insert(QStringLiteral("op"), operation);
+    request.insert(QStringLiteral("params"), params);
+    sendJson(request);
+}
+
 void Connection::requestAttach()
 {
     if (m_attachRequested) {
@@ -278,17 +341,64 @@ void Connection::requestAttach()
     size.insert(QStringLiteral("cols"), m_size.width());
     size.insert(QStringLiteral("rows"), m_size.height());
 
-    QJsonObject params;
-    params.insert(QStringLiteral("workspace"), QStringLiteral("main"));
-    params.insert(QStringLiteral("role"), QStringLiteral("control"));
-    params.insert(QStringLiteral("size"), size);
-
-    QJsonObject request;
     m_attachRequestId = m_nextRequestId++;
-    request.insert(QStringLiteral("id"), m_attachRequestId);
-    request.insert(QStringLiteral("op"), QStringLiteral("attach"));
-    request.insert(QStringLiteral("params"), params);
-    sendJson(request);
+    sendJson(QJsonObject {{QStringLiteral("id"), m_attachRequestId},
+                          {QStringLiteral("op"), QStringLiteral("attach")},
+                          {QStringLiteral("params"),
+                           QJsonObject {{QStringLiteral("workspace"), QStringLiteral("main")},
+                                        {QStringLiteral("role"), QStringLiteral("control")},
+                                        {QStringLiteral("size"), size}}}});
+}
+
+void Connection::syncWorkspace(const QJsonObject &workspace, const QJsonArray &panes)
+{
+    m_workspaceObject = workspace;
+    m_panesArray = panes;
+
+    QSet<quint32> livePanes;
+    for (const QJsonValue &paneValue : panes) {
+        const QJsonObject pane = paneValue.toObject();
+        const quint32 paneId = static_cast<quint32>(pane.value(QStringLiteral("id")).toInt());
+        if (paneId == 0) {
+            continue;
+        }
+        livePanes.insert(paneId);
+        const QJsonObject size = pane.value(QStringLiteral("size")).toObject();
+        ensureModel(paneId,
+                    QSize(size.value(QStringLiteral("cols")).toInt(80), size.value(QStringLiteral("rows")).toInt(24)),
+                    pane.value(QStringLiteral("history_limit")).toInt(10000));
+    }
+
+    const QList<quint32> existing = m_models.keys();
+    for (quint32 paneId : existing) {
+        if (!livePanes.contains(paneId)) {
+            Qqk::Core::TerminalModel *paneModel = m_models.take(paneId);
+            paneModel->deleteLater();
+        }
+    }
+
+    m_activeTab = workspace.value(QStringLiteral("active_tab")).toString();
+    m_activePane = 0;
+    for (const QJsonValue &tabValue : workspace.value(QStringLiteral("tabs")).toArray()) {
+        const QJsonObject tab = tabValue.toObject();
+        if (tab.value(QStringLiteral("id")).toString() == m_activeTab) {
+            m_activePane = static_cast<quint32>(tab.value(QStringLiteral("active_pane")).toInt());
+            break;
+        }
+    }
+
+    Q_EMIT workspaceChanged(m_workspaceObject, m_panesArray);
+}
+
+void Connection::ensureModel(quint32 paneId, const QSize &size, int historyLimit)
+{
+    auto *paneModel = m_models.value(paneId, nullptr);
+    if (!paneModel) {
+        paneModel = new Qqk::Core::TerminalModel(this);
+        QString error;
+        paneModel->reset(size.width(), size.height(), historyLimit, &error);
+        m_models.insert(paneId, paneModel);
+    }
 }
 
 void Connection::fail(const QString &message)

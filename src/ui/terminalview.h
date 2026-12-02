@@ -32,15 +32,22 @@ public:
     Qqk::Core::TerminalModel *model() const;
 
     QSize sizeHint() const override;
+    QSize gridSize() const;
+    QString selectedText() const;
+    void copySelection();
 
 Q_SIGNALS:
     void inputReceived(const QByteArray &data);
+    void focused();
     void sizeChanged(const QSize &size);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
 
@@ -48,6 +55,7 @@ private:
     void updateCellMetrics();
     QByteArray encodeKey(QKeyEvent *event) const;
     void notifySize();
+    QPoint cellAt(const QPoint &position) const;
 
     Qqk::Core::TerminalModel *m_model = nullptr;
     QFont m_font;
@@ -55,5 +63,6 @@ private:
     qreal m_cellHeight = 1;
     int m_columns = 80;
     int m_rows = 24;
+    bool m_selecting = false;
 };
 } // namespace Qqk::Ui
