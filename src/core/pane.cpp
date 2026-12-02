@@ -69,10 +69,16 @@ void Pane::stop()
         return;
     }
 
-    m_pty->terminate();
-    if (!m_pty->waitForFinished(2000)) {
-        m_pty->kill();
-        m_pty->waitForFinished(1000);
+    // Closing the master sends SIGHUP to the foreground process group, which
+    // is the normal terminal hangup path and is faster than a generic
+    // terminate() with an interactive shell.
+    m_pty->closePty();
+    if (!m_pty->waitForFinished(1000)) {
+        m_pty->terminate();
+        if (!m_pty->waitForFinished(1000)) {
+            m_pty->kill();
+            m_pty->waitForFinished(1000);
+        }
     }
     m_pty->deleteLater();
     m_pty = nullptr;

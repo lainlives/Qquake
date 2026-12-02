@@ -175,8 +175,8 @@ void Daemon::onSignal()
 {
     if (m_signalNotifier) {
         char buffer[64];
-        while (::read(m_signalFds[0], buffer, sizeof(buffer)) > 0) {
-        }
+        const ssize_t count = ::read(m_signalFds[0], buffer, sizeof(buffer));
+        (void)count;
     }
     qCInfo(lcDaemon) << "termination signal received";
     QCoreApplication::quit();
