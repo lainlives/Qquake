@@ -1199,7 +1199,8 @@ PTY stream capped at 4 MiB; the canonical screen-model encoder remains M2 work.
 
 **Status:** met 2026-12-02. Canonical snapshots, client-side emulation, tabs,
 splits, search, copy/paste, scrollback, Konsole-compatible profiles, color
-schemes, and keyboard layouts are working. CI for this slice is pending.
+schemes, and keyboard layouts are working. CI run `46900302845` passed
+build/test, format, docs, and REUSE.
 
 ### M3 — Drop-down mode
 
@@ -1314,8 +1315,8 @@ truthful.
   and profile parsing.
 - M2 polish: search bar and match navigation, bundled QquakeDark color scheme,
   bundled default keytab, profile discovery/selection, and View menu selectors.
-- M2 CI: prior runs `46849994779` and `46869278260` passed; this slice is
-  pending.
+- M2 CI: runs `46849994779`, `46869278260`, and `46900302845` passed
+  build/test, format, docs, and REUSE.
 - M1 systemd: `data/systemd/qqk.service` installed as a user unit.
 - M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
   clarification for captured-output snapshots.
