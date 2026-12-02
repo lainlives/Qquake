@@ -4,6 +4,9 @@
 add_library(qqk_proto STATIC
     frame.cpp
     frame.h
+    messages.cpp
+    messages.h
+    preamble.h
     version.h
 )
 

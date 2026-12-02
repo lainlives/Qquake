@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 add_subdirectory(proto)
+add_subdirectory(core)
+add_subdirectory(daemon)
+add_subdirectory(bridge)
+add_subdirectory(cli)
 
 add_executable(qqk main.cpp)
 
@@ -13,9 +17,14 @@ target_include_directories(qqk PRIVATE
 configure_file(qquake_version.h.in "${CMAKE_CURRENT_BINARY_DIR}/qquake_version.h" @ONLY)
 
 target_link_libraries(qqk PRIVATE
+    qqk_bridge
+    qqk_cli
+    qqk_core
+    qqk_daemon
     qqk_proto
     qqk_warnings
     Qt6::Core
+    Qt6::Network
 )
 
 install(TARGETS qqk RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

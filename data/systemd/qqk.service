@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 The Qquake Authors
+# SPDX-License-Identifier: GPL-3.0-only
+
+[Unit]
+Description=Qquake terminal daemon
+Documentation=man:qqk(1)
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/qqk daemon --foreground
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=15
+KillMode=mixed
+
+# Do NOT add NoNewPrivileges=yes: it breaks sudo and other setuid tools that
+# users legitimately run inside their terminal sessions. Likewise, ProtectHome
+# and ProtectSystem settings break shells, builds, and package managers.
+# This service intentionally runs arbitrary user processes.
+
+[Install]
+WantedBy=default.target

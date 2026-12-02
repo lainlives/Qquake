@@ -31,6 +31,7 @@ jobs:
             cmake \
             ninja-build \
             gcc-c++ \
+            kf6-kpty-devel \
             qt6-qtbase-devel
 
       - name: Configure

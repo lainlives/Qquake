@@ -1215,6 +1215,13 @@ The server MUST snapshot from a stable point: it pauses output delivery for the
 pane, captures history and screen, and enqueues the snapshot frames before any
 subsequent DATA for that pane.
 
+The server MAY generate the replay from an authoritative screen model or from
+captured PTY output. The client MUST treat the snapshot as an opaque ANSI
+stream. The row sequence in §10.2 is the canonical encoder used once the screen
+core is available. The M1 daemon replays captured output with BEL and OSC
+sequences removed, capped at 4 MiB; this is an implementation limitation, not a
+change to the wire contract.
+
 ### 10.2 Replay sequence
 
 The stream is text in the pane's encoding, with ASCII escape sequences.
@@ -1609,6 +1616,7 @@ Changing any of them is a protocol change.
 | Version | Date | Change |
 | --- | --- | --- |
 | 1.0-draft | 2026-12-02 | Initial draft: framing, handshake, attach, snapshots, input, resize, structure, events, errors, versioning, security. Unimplemented. |
+| 1.0-draft | 2026-12-02 | Clarify that snapshot generation may use captured PTY output; M1 uses a sanitized 4 MiB replay. |
 
 When this document changes, add a row here and bump the protocol version in the
 implementation. Do not edit history silently.

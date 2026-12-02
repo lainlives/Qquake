@@ -24,7 +24,8 @@ include(CTest)
 option(QQK_BUILD_TESTS "Build Qquake tests" ${BUILD_TESTING})
 option(QQK_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Network)
+find_package(KF6Pty 6.12 REQUIRED)
 if(QQK_BUILD_TESTS)
     find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
     enable_testing()
@@ -38,6 +39,8 @@ target_compile_options(qqk_warnings INTERFACE
     $<$<BOOL:${QQK_WARNINGS_AS_ERRORS}>:-Werror>
 )
 
+add_subdirectory(third_party/konsole-core)
+add_subdirectory(data)
 add_subdirectory(src)
 
 if(QQK_BUILD_TESTS)

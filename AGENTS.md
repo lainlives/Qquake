@@ -1,8 +1,8 @@
 # Qquake — Project Handbook and Agent Instructions
 
-**Status:** M0 bootstrap complete. The project configures, builds, and tests;
-`qqk version` works; CI is green. The daemon, bridge, GUI, and protocol
-messages are not implemented yet.
+**Status:** M1 headless daemon implemented locally; CI is pending. `qqk daemon`,
+`bridge`, and `doctor` work; the GUI and multi-pane operations are not
+implemented yet.
 **Product binary:** `qqk`
 **Canonical repository:** this directory (`Qquake/`), private GitHub repo `lainlives/Qquake`.
 **Upstream reference checkouts:** `../konsole/` and `../yakuake/` (read-only).
@@ -120,7 +120,7 @@ These are current decisions. Change them only with a documented decision.
 | Runtime directory | `$XDG_RUNTIME_DIR/qqk/` |
 | Local socket | `$XDG_RUNTIME_DIR/qqk/daemon.sock` |
 | Socket override | `QQK_SOCKET` environment variable or `--socket <path>` |
-| systemd units | `qqk.service`, `qqk.socket` (user units) |
+| systemd units | `qqk.service` (user unit); `qqk.socket` later |
 | License | GPL-3.0-only (see §9.6) |
 
 **Path-length rule:** Unix socket paths are limited to roughly 108 bytes. Use
@@ -154,30 +154,38 @@ Qquake/
 ├── README.md
 ├── REUSE.toml
 ├── LICENSES/
+│   ├── GPL-2.0-or-later.txt
 │   └── GPL-3.0-only.txt
 ├── docs/
 │   ├── protocol.md
+│   ├── upstream-konsole.md
 │   └── decisions/                 # ADR-0001 ... ADR-0007
+├── data/
+│   └── systemd/                   # qqk.service
 ├── src/
-│   ├── main.cpp                   # qqk version/help stub
-│   └── proto/
-│       ├── frame.cpp
-│       ├── frame.h
-│       └── version.h
+│   ├── main.cpp                   # qqk command dispatch
+│   ├── bridge/                    # stdin/stdout ↔ socket relay
+│   ├── cli/                       # doctor and CLI helpers
+│   ├── core/                      # pane, workspace, paths, ULIDs, snapshots
+│   ├── daemon/                    # Unix server, client connections, logging
+│   └── proto/                     # frames, JSON messages, version
+├── third_party/
+│   └── konsole-core/              # pinned Konsole Pty import
 ├── tests/
-│   └── protocol/
-│       ├── frame_test.cpp
-│       └── golden/hello_frame.hex
+│   ├── integration/               # daemon, resize, reattach, bridge
+│   ├── protocol/                  # frame codec and golden fixture
+│   └── unit/                      # ULID and snapshot sanitizer
 ├── tools/
 │   └── check_docs.py
 ├── .github/workflows/ci.yml
 └── .clang-format
 ```
 
-M0 provides the build skeleton, a version/help executable, the frame codec,
-the protocol golden-test harness, ADRs, REUSE metadata, documentation checks,
-and CI. The daemon, bridge, GUI, JSON message layer, and PTY integration do not
-exist yet.
+M1 provides the headless daemon, local Unix socket, peer-UID check, one
+workspace/tab/pane, PTY creation, framing and JSON handshake, attach/snapshot,
+input, resize, detach/reattach, the SSH bridge, and `qqk doctor`. The GUI,
+multiple tabs/panes, canonical screen-model snapshots, and remote auto-start
+are not implemented yet.
 
 ### 3.2 Target repository layout
 
@@ -273,8 +281,8 @@ The daemon is the only component that owns a PTY or a terminal process.
 - Enforce authorization and validate every client-supplied field.
 - Persist configuration and optional scrollback metadata.
 - Run headless: no `QWidget`, no display connection, no GUI toolkit window.
-- Provide a systemd `Type=notify`-compatible lifecycle (optional compile-time
-  dependency on `libsystemd`; fall back to `Type=simple`).
+- Provide a systemd user service lifecycle. M1 ships `Type=simple`; `sd_notify`
+  and `Type=notify` are later work.
 
 The daemon must be usable with `QT_QPA_PLATFORM=offscreen` and without
 `DISPLAY`/`WAYLAND_DISPLAY`.
@@ -436,13 +444,11 @@ scratch. Reuse the Konsole core under GPL-3.0-compatible terms.
 
 Plan:
 
-1. **Bootstrap (M1):** build against the adjacent `../konsole` checkout with a
-   developer-only CMake option such as `QQK_KONSOLE_SOURCE_DIR`. This is for
-   iteration, not release.
-2. **Product (M2):** vendor the required core into
-   `third_party/konsole-core/` using an explicit import script. Pin the
-   upstream commit SHA in `docs/upstream-konsole.md`. Keep every upstream SPDX
-   header and add a REUSE-style attribution file.
+1. **M1 (done):** vendor Konsole's Linux `Pty` wrapper into
+   `third_party/konsole-core/` with a pinned SHA. The daemon uses it headless.
+2. **M2:** vendor the terminal state core (`Emulation`/`Vt102Emulation`,
+   `Screen`/`ScreenWindow`, history, characters, decoders) and replace the
+   M1 raw-output replay with a canonical ANSI encoder.
 3. **Never** link against a distro-installed `konsoleprivate`: it is not a
    stable public ABI, headers are not installed, and behavior varies by
    version.
@@ -561,8 +567,10 @@ Desktop host                                      VPS host
 
 ### 4.15 systemd units
 
-Ship these as user units (`data/systemd/`). The exact hardening options should
-be conservative because the daemon intentionally spawns arbitrary user shells.
+Ship `qqk.service` as a user unit in `data/systemd/` now. `qqk.socket` is
+documented for a later release; do not install it until socket activation is
+implemented. The exact hardening options should be conservative because the
+daemon intentionally spawns arbitrary user shells.
 
 `qqk.service`:
 
@@ -573,7 +581,7 @@ Documentation=man:qqk(1)
 After=default.target
 
 [Service]
-Type=notify
+Type=simple
 ExecStart=/usr/bin/qqk daemon --foreground
 Restart=on-failure
 RestartSec=2
@@ -610,8 +618,10 @@ Rules:
 - Prefer the user service for v1; the daemon creates and owns its socket. If
   socket activation is enabled, the daemon MUST accept the inherited listening
   file descriptor (`sd_listen_fds`) and MUST NOT unlink or recreate the socket.
-- `Type=notify` requires `sd_notify` support. Fall back to `Type=simple` if
-  built without `libsystemd`.
+- M1 ships `Type=simple`. Add `sd_notify` support and switch to `Type=notify`
+  when watchdog/startup readiness is implemented.
+- `qqk.socket` is not installed yet: socket activation is not implemented in
+  M1. Do not enable the socket unit until `sd_listen_fds` handling exists.
 - Do not run the daemon as root. On a VPS, enable lingering:
   `loginctl enable-linger "$USER"`.
 - A daemon restart terminates PTY children. Do not advertise session survival
@@ -903,32 +913,31 @@ ctest --preset debug --output-on-failure
 ```
 
 Available presets: `debug`, `release`, `asan`. The debug preset treats warnings
-as errors. Only `qqk version` and `qqk help` are implemented in M0.
+as errors. M1 implements `qqk version`, `help`, `daemon`, `bridge`, and
+`doctor`; the GUI and multi-pane commands are not implemented.
 
-When the Konsole adapter lands in M1, development builds will use the adjacent
-checkout through a developer-only option:
+The Konsole `Pty` wrapper is vendored in `third_party/konsole-core/` and pinned
+in `docs/upstream-konsole.md`. The developer-only `QQK_KONSOLE_SOURCE_DIR`
+option is reserved for the M2 screen-core import and is not implemented yet.
+
+### 8.3 Runtime commands
 
 ```sh
-cmake -S Qquake -B Qquake/build/konsole-dev -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DQQK_KONSOLE_SOURCE_DIR="$PWD/konsole"
+qqk daemon               # headless daemon, foreground in M1
+qqk daemon --foreground  # explicit foreground mode
+qqk daemon --socket P    # custom socket path
+qqk bridge               # stdio ↔ socket relay (SSH remote command)
+qqk doctor               # socket, Qt, SSH diagnostics
+qqk version
+qqk                      # prints usage until the GUI lands
 ```
 
-This option is a developer convenience only. Release builds use the vendored
-`third_party/konsole-core/`.
-
-### 8.3 Runtime commands (target state)
+Target-state commands not implemented yet:
 
 ```sh
-qqk                      # open/focus local GUI, start daemon if needed
-qqk --dropdown           # run as drop-down client (usually autostart)
-qqk connect vps          # open GUI bound to the VPS daemon
-qqk daemon               # headless daemon (systemd ExecStart)
-qqk daemon --foreground  # log to stderr, do not detach
-qqk bridge               # stdio ↔ socket relay (SSH remote command)
+qqk --dropdown           # drop-down client
+qqk connect vps          # GUI bound to a remote daemon
 qqk list --json          # workspaces, tabs, panes
-qqk version
-qqk doctor               # socket, permissions, SSH, versions, config paths
 ```
 
 Exit codes: `0` success, `64` usage error, `65` data/protocol error,
@@ -1164,6 +1173,10 @@ clang-format, documentation, REUSE).
 **Acceptance:** integration test starts a daemon, attaches a raw test client,
 runs `printf`, receives output, resizes, and survives client disconnect.
 
+**Status:** implemented locally on 2026-12-02; CI pending. The snapshot is the
+sanitized captured PTY stream capped at 4 MiB; the canonical screen-model
+encoder remains M2 work.
+
 ### M2 — Desktop GUI
 
 - Main window, tab bar, split layout, terminal rendering via Konsole core.
@@ -1258,6 +1271,18 @@ truthful.
 
 **Done**
 
+- M1 headless daemon: vendored Konsole `Pty` (pinned SHA), workspace/pane
+  model, Unix socket with peer-UID check and lockfile, PTY start/read/write/
+  resize, frame + JSON handshake/attach/snapshot/input/resize/detach.
+- M1 bridge: `qqk bridge` stdin/stdout relay with the fixed remote preamble;
+  verified against the daemon through a QProcess integration test.
+- M1 CLI: `qqk daemon`, `qqk bridge`, `qqk doctor`, `qqk version`, `qqk help`.
+- M1 snapshots: sanitized captured PTY replay (BEL/OSC stripped), capped at
+  4 MiB; attach/reattach replay tested.
+- M1 tests: six CTest cases covering CLI, frame codec, ULIDs, snapshot
+  sanitization, daemon attach/resize/reattach, and the bridge.
+- M1 docs: `docs/upstream-konsole.md`, updated README/AGENTS, protocol
+  clarification for captured-output snapshots.
 - M0 repository skeleton: CMake project, `debug`/`release`/`asan` presets,
   strict warning target, `.clang-format`, and `.gitignore` updates.
 - Minimal `qqk` executable with `version` and `help`; other subcommands remain
@@ -1277,14 +1302,13 @@ truthful.
 
 **In progress**
 
-- None.
+- M1: GitHub Actions verification of the daemon/bridge changes.
 
 **Next**
 
-- M1: vendor the Konsole core with a pinned SHA and `docs/upstream-konsole.md`.
-- M1: Unix socket server, peer-UID check, handshake, one workspace/tab/pane.
-- M1: PTY create/read/write/resize, snapshot encoder, and raw-client
-  integration test.
+- M2: vendor the Konsole screen/emulation core with a pinned SHA.
+- M2: replace raw-output replay with a canonical ANSI snapshot encoder.
+- M2: desktop GUI, tab bar, split panes, terminal rendering, input encoding.
 - Decide ADR-0008 (application ID) before packaging.
 
 **Blocked**
@@ -1293,12 +1317,20 @@ truthful.
 
 **Known risks**
 
-- The CI container is pinned to Fedora 44. Revisit the image and Qt package
-  set when Fedora or Qt versions move.
+- M1 snapshots are the sanitized captured PTY stream capped at 4 MiB. This is
+  not the canonical line-oriented encoder and can omit very old output; M2
+  must replace it before GUI release.
+- The daemon has one tab and one pane; structural protocol operations other
+  than resize/get_state currently return a clear "not implemented in M1"
+  error.
+- `qqk bridge` does not auto-start the remote daemon yet; the daemon must be
+  running or socket-activated.
+- The CI container is pinned to Fedora 44. Revisit the image and Qt/KF6
+  package set when versions move.
 - Konsole's `konsoleprivate` is not a stable library; vendoring must be done
   carefully with license attribution and an upstream sync procedure.
-- Snapshot replay fidelity for unusual terminal modes is the hardest
-  correctness problem; golden tests must precede UI work.
+- Snapshot replay fidelity for unusual terminal modes remains the hardest
+  correctness problem; the M2 golden tests must precede UI work.
 - SSH `BatchMode=yes` requires preconfigured keys/host keys; document the
   first-run path clearly.
 - Wayland drop-down positioning is compositor-specific; Yakuake's Plasma

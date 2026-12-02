@@ -20,6 +20,7 @@ REQUIRED_FILES = [
     "REUSE.toml",
     "LICENSES/GPL-3.0-only.txt",
     "docs/protocol.md",
+    "docs/upstream-konsole.md",
     "docs/decisions/README.md",
     "docs/decisions/ADR-0001-daemon-client-split.md",
     "docs/decisions/ADR-0002-ssh-stdio-bridge.md",
